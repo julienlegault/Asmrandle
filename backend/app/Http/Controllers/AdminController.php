@@ -382,5 +382,44 @@ class AdminController extends Controller
 
         return $result->average ?? 0;
     }
-}
 
+    public function getStatHistory(Request $request): JsonResponse
+    {
+        $metric = $request->query('metric');
+        $days = (int) $request->query('days', 30);
+
+        $validMetrics = ['games', 'shares', 'speedy', 'fastest', 'avgDuration', 'perfects', 'dailyPlays', 'avgScore'];
+        if (! in_array($metric, $validMetrics, true) || $days < 1 || $days > 365) {
+            return response()->json(['error' => 'Invalid parameters'], 400);
+        }
+
+        $endDate = Carbon::parse(app(GameService::class)->gameDate(), 'UTC');
+        $data = [];
+
+        for ($offset = $days - 1; $offset >= 0; $offset--) {
+            $date = $endDate->copy()->subDays($offset)->toDateString();
+            $start = Carbon::parse($date, 'UTC')->addHours(6);
+            $end = $start->copy()->addDay();
+            $results = fn () => DB::table('game_results')->where('date', $date);
+            $practice = fn () => DB::table('practice_plays')->where('created_at', '>=', $start)->where('created_at', '<', $end);
+
+            $durations = fn () => $this->getDurationStats($results(), $practice());
+            $durationTotals = in_array($metric, ['speedy', 'fastest', 'avgDuration'], true) ? $durations() : null;
+
+            $value = match ($metric) {
+                'games' => $results()->count() + $practice()->count(),
+                'dailyPlays' => $results()->count(),
+                'shares' => $results()->where('score_copied', true)->count(),
+                'perfects' => $results()->where('score', 10)->count(),
+                'speedy' => $durationTotals['speedy'],
+                'fastest' => $durationTotals['fastest'],
+                'avgDuration' => $durationTotals['average'],
+                'avgScore' => ($avg = $results()->avg('score')) === null ? null : (float) $avg,
+            };
+
+            $data[] = ['date' => $date, 'value' => $value];
+        }
+
+        return response()->json(['data' => $data]);
+    }
+}

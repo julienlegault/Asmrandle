@@ -24,11 +24,25 @@
         .all-time-stats { margin-bottom: 2rem; }
         .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 1rem; }
         .stat { background: #1a1d26; border-radius: .4rem; padding: 1rem; text-align: center; }
+        .stat[data-metric] { cursor: pointer; transition: background 0.2s, transform 0.2s; }
+        .stat[data-metric]:hover { background: #252c3c; transform: translateY(-2px); }
         .stat strong { display: block; font-size: 1.8rem; margin-top: 0.5rem; }
         .stat strong.duration-value { font-size: 1.25rem; overflow-wrap: anywhere; }
         .stat-label { font-size: 0.9rem; color: #c3c6d1; }
         .daily-summary { margin: 1rem 0; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
         .daily-legend { display: flex; gap: 1rem; margin-bottom: 1rem; font-size: 0.9rem; }
+        
+        /* Stat graph modal */
+        .stat-graph-modal { display: none; position: fixed; inset: 0; z-index: 100; background: rgba(0,0,0,0.75); justify-content: center; align-items: center; padding: 1rem; }
+        .stat-graph-modal.open { display: flex; }
+        .stat-graph-modal-content { position: relative; background: #242735; border-radius: .6rem; padding: 1.5rem; max-width: 900px; width: 100%; max-height: 85vh; overflow-y: auto; }
+        .stat-graph-modal h2 { margin-top: 0; color: #f4f4f6; }
+        .stat-graph-container { position: relative; width: 100%; height: 350px; margin: 1rem 0; }
+        .stat-graph-canvas { display: block; width: 100%; height: 100%; }
+        .stat-graph-tooltip { position: absolute; background: rgba(0,0,0,0.9); color: #f4f4f6; padding: 0.5rem 0.75rem; border-radius: 0.3rem; font-size: 0.85rem; pointer-events: none; white-space: nowrap; display: none; z-index: 10; }
+        .stat-graph-tooltip.visible { display: block; }
+        .stat-graph-modal-close { position: absolute; top: 1rem; right: 1rem; background: none; border: none; color: #f4f4f6; font-size: 1.5rem; cursor: pointer; padding: 0.25rem 0.5rem; }
+        .stat-graph-modal-close:hover { color: #aaa; }
         
         /* Two-column layout for daily stats and schedule run */
         .content-row { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; margin-bottom: 2rem; }
@@ -161,35 +175,35 @@
     <div class="panel all-time-stats">
         <h2>All-time Stats</h2>
         <div class="stats-grid">
-            <div class="stat">
+            <div class="stat" data-metric="games" data-label="Completed games, all time">
                 <div class="stat-label">Completed games, all time</div>
                 <strong>{{ number_format($totalGames) }}</strong>
             </div>
-            <div class="stat">
+            <div class="stat" data-metric="shares" data-label="Scores Shared">
                 <div class="stat-label">Scores Shared</div>
                 <strong>{{ number_format($totalScoresShared) }}</strong>
             </div>
-            <div class="stat">
+            <div class="stat" data-metric="speedy" data-label="Speedy Runs">
                 <div class="stat-label">Speedy Runs</div>
                 <strong>{{ number_format($allTimeDurations['speedy']) }}</strong>
             </div>
-            <div class="stat">
+            <div class="stat" data-metric="fastest" data-label="Fastest Run">
                 <div class="stat-label">Fastest Run</div>
                 <strong class="duration-value">{{ $allTimeDurations['fastest'] === null ? '—' : number_format($allTimeDurations['fastest'] / 1000, 1).' s' }}</strong>
             </div>
-            <div class="stat">
+            <div class="stat" data-metric="avgDuration" data-label="Average Run Duration">
                 <div class="stat-label">Average Run Duration</div>
                 <strong class="duration-value">{{ $allTimeDurations['average'] === null ? '—' : number_format($allTimeDurations['average'] / 1000, 1).' s' }}</strong>
             </div>
-            <div class="stat">
+            <div class="stat" data-metric="perfects" data-label="Perfect 10s per day">
                 <div class="stat-label">Days with no perfect 10s</div>
                 <strong>{{ $perfectScoreStats['noPerfects'] }}/{{ $perfectScoreStats['totalDays'] }} <span class="muted">({{ number_format($perfectScoreStats['percentage'], 1) }}%)</span></strong>
             </div>
-            <div class="stat">
+            <div class="stat" data-metric="dailyPlays" data-label="Daily plays">
                 <div class="stat-label">Daily plays per day</div>
                 <strong>{{ number_format($dailyPlaysPerDay, 1) }}</strong>
             </div>
-            <div class="stat">
+            <div class="stat" data-metric="avgScore" data-label="All-time average score">
                 <div class="stat-label">All-time average score</div>
                 <strong>{{ number_format($allTimeAverageScore, 2) }}</strong>
             </div>
@@ -491,6 +505,19 @@
         @endif
         </div>
         <div class="runs-loading" id="runs-loading" role="status" hidden><span>Loading seeded runs…</span></div>
+        </div>
+    </div>
+
+    <!-- Stat graph modal -->
+    <div id="stat-graph-modal" class="stat-graph-modal">
+        <div class="stat-graph-modal-content">
+            <button class="stat-graph-modal-close" aria-label="Close">×</button>
+            <h2 id="stat-graph-title">Graph</h2>
+            <div class="stat-graph-container">
+                <canvas id="stat-graph-canvas" class="stat-graph-canvas"></canvas>
+                <div id="stat-graph-tooltip" class="stat-graph-tooltip"></div>
+            </div>
+            <p id="stat-graph-loading" style="text-align: center; color: #c3c6d1;">Loading...</p>
         </div>
     </div>
 </main>
@@ -1149,6 +1176,193 @@
             location.reload();
         }
     });
+
+    // Stat graph functionality
+    const statGraphModal = document.getElementById('stat-graph-modal');
+    const statGraphTitle = document.getElementById('stat-graph-title');
+    const statGraphCanvas = document.getElementById('stat-graph-canvas');
+    const statGraphTooltip = document.getElementById('stat-graph-tooltip');
+    const statGraphMessage = document.getElementById('stat-graph-loading');
+    const closeModalBtn = document.querySelector('.stat-graph-modal-close');
+    const graphPadding = { left: 55, right: 25, top: 25, bottom: 40 };
+    let graphState = null;
+    let graphRequest = 0;
+
+    function formatGraphValue(metric, value) {
+        if (value === null || value === undefined) return 'No data';
+        if (['avgDuration', 'fastest'].includes(metric)) return (value / 1000).toFixed(1) + ' s';
+        if (metric === 'avgScore') return value.toFixed(2);
+        return String(Math.round(value));
+    }
+
+    function formatAxisValue(metric, value) {
+        if (['avgDuration', 'fastest'].includes(metric)) return (value / 1000).toFixed(1);
+        if (metric === 'avgScore') return value.toFixed(1);
+        return String(Math.round(value));
+    }
+
+    function drawGraph() {
+        const { data, metric, selected } = graphState;
+        const canvas = statGraphCanvas;
+        const ctx = canvas.getContext('2d');
+        const rect = canvas.parentElement.getBoundingClientRect();
+        canvas.width = rect.width;
+        canvas.height = rect.height;
+
+        const { left, right, top, bottom } = graphPadding;
+        const graphWidth = canvas.width - left - right;
+        const graphHeight = canvas.height - top - bottom;
+        const values = data.map(d => d.value).filter(v => v !== null);
+        const maxValue = Math.max(...values, 0) || 1;
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.font = '12px system-ui, sans-serif';
+        ctx.lineWidth = 1;
+        for (let i = 0; i <= 5; i++) {
+            const y = top + (graphHeight / 5) * i;
+            ctx.strokeStyle = '#3a3f4f';
+            ctx.beginPath();
+            ctx.moveTo(left, y);
+            ctx.lineTo(canvas.width - right, y);
+            ctx.stroke();
+            ctx.fillStyle = '#c3c6d1';
+            ctx.textAlign = 'right';
+            ctx.fillText(formatAxisValue(metric, maxValue - (maxValue / 5) * i), left - 8, y + 4);
+        }
+
+        const points = data.map((d, i) => ({
+            x: left + (graphWidth / (data.length - 1 || 1)) * i,
+            y: d.value === null ? null : top + graphHeight - (d.value / maxValue) * graphHeight,
+            value: d.value,
+            date: d.date,
+        }));
+
+        ctx.strokeStyle = '#8bb9ff';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        let drawing = false;
+        points.forEach(point => {
+            if (point.y === null) { drawing = false; return; }
+            if (drawing) ctx.lineTo(point.x, point.y);
+            else ctx.moveTo(point.x, point.y);
+            drawing = true;
+        });
+        ctx.stroke();
+
+        points.forEach(point => {
+            if (point.y === null) return;
+            const isSelected = point === selected;
+            ctx.fillStyle = isSelected ? '#ffffff' : '#8bb9ff';
+            ctx.beginPath();
+            ctx.arc(point.x, point.y, isSelected ? 7 : 4, 0, Math.PI * 2);
+            ctx.fill();
+            if (isSelected) {
+                ctx.strokeStyle = '#8bb9ff';
+                ctx.lineWidth = 3;
+                ctx.stroke();
+            }
+        });
+
+        ctx.fillStyle = '#c3c6d1';
+        ctx.textAlign = 'center';
+        ctx.font = '11px system-ui, sans-serif';
+        const step = Math.max(1, Math.floor(data.length / 8));
+        points.forEach((point, i) => {
+            if (i % step === 0 || i === data.length - 1) {
+                const [, month, day] = point.date.split('-');
+                ctx.fillText(`${Number(month)}/${Number(day)}`, point.x, canvas.height - bottom + 20);
+            }
+        });
+
+        graphState.points = points;
+        if (selected) {
+            statGraphTooltip.textContent = `${selected.date}: ${formatGraphValue(metric, selected.value)}`;
+            statGraphTooltip.style.left = Math.min(Math.max(selected.x, 70), canvas.width - 70) + 'px';
+            statGraphTooltip.style.top = Math.max(selected.y - 40, 0) + 'px';
+            statGraphTooltip.style.transform = 'translateX(-50%)';
+            statGraphTooltip.classList.add('visible');
+        } else {
+            statGraphTooltip.classList.remove('visible');
+        }
+    }
+
+    function pointAt(event) {
+        if (!graphState?.points) return null;
+        const rect = statGraphCanvas.getBoundingClientRect();
+        const x = event.clientX - rect.left;
+        const y = event.clientY - rect.top;
+        let closest = null;
+        let closestDistance = 16;
+        graphState.points.forEach(point => {
+            if (point.y === null) return;
+            const distance = Math.hypot(point.x - x, point.y - y);
+            if (distance <= closestDistance) {
+                closest = point;
+                closestDistance = distance;
+            }
+        });
+        return closest;
+    }
+
+    statGraphCanvas.addEventListener('mousemove', event => {
+        statGraphCanvas.style.cursor = pointAt(event) ? 'pointer' : 'default';
+    });
+    statGraphCanvas.addEventListener('click', event => {
+        if (!graphState) return;
+        const point = pointAt(event);
+        graphState.selected = point && point !== graphState.selected ? point : null;
+        drawGraph();
+    });
+
+    async function openStatGraph(metric, label) {
+        const request = ++graphRequest;
+        graphState = null;
+        statGraphTitle.textContent = `${label} — last 30 days`;
+        statGraphMessage.textContent = 'Loading...';
+        statGraphMessage.hidden = false;
+        statGraphTooltip.classList.remove('visible');
+        statGraphCanvas.getContext('2d').clearRect(0, 0, statGraphCanvas.width, statGraphCanvas.height);
+        statGraphModal.classList.add('open');
+
+        try {
+            const response = await fetch(`{{ route('admin.stat-history', absolute: false) }}?metric=${encodeURIComponent(metric)}&days=30`, {
+                headers: { Accept: 'application/json' },
+            });
+            if (!response.ok) throw new Error(`Request failed (${response.status})`);
+            const { data } = await response.json();
+            if (request !== graphRequest) return;
+            if (data.every(d => d.value === null)) {
+                statGraphMessage.textContent = 'No data for the last 30 days.';
+                return;
+            }
+            statGraphMessage.hidden = true;
+            graphState = { data, metric, selected: null, points: [] };
+            drawGraph();
+        } catch (error) {
+            if (request !== graphRequest) return;
+            console.error('Error loading stat graph:', error);
+            statGraphMessage.textContent = 'Error loading data';
+        }
+    }
+
+    function closeStatGraph() {
+        graphRequest++;
+        graphState = null;
+        statGraphModal.classList.remove('open');
+        statGraphTooltip.classList.remove('visible');
+    }
+
+    document.querySelectorAll('.all-time-stats .stat[data-metric]').forEach(card => {
+        card.addEventListener('click', () => openStatGraph(card.dataset.metric, card.dataset.label));
+    });
+    closeModalBtn.addEventListener('click', closeStatGraph);
+    statGraphModal.addEventListener('click', event => {
+        if (event.target === statGraphModal) closeStatGraph();
+    });
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && statGraphModal.classList.contains('open')) closeStatGraph();
+    });
+    window.addEventListener('resize', () => { if (graphState) drawGraph(); });
 </script>
 </body>
 </html>
