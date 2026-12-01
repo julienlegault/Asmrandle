@@ -419,4 +419,36 @@ class AdminTest extends TestCase
             ->assertOk()
             ->assertViewHas('date', '2026-03-20'); // Should default back to today
     }
+
+    public function test_stat_history_returns_daily_values_and_null_for_days_without_data(): void
+    {
+        Carbon::setTestNow('2026-03-20 07:00:00 UTC');
+        $hash = Hash::make('a-long-password');
+        $id = DB::table('admin_accounts')->insertGetId([
+            'username' => 'admin', 'password' => $hash, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $session = ['admin' => ['id' => $id, 'password_hash' => $hash]];
+        $insert = fn (int $score, ?int $duration) => DB::table('game_results')->insert([
+            'submission_id' => (string) Str::uuid(), 'date' => '2026-03-19', 'hard_mode' => false,
+            'score' => $score, 'first_ten' => false, 'answers' => json_encode(array_fill(0, 10, true)),
+            'duration_ms' => $duration, 'created_at' => '2026-03-19 08:00:00', 'updated_at' => '2026-03-19 08:00:00',
+        ]);
+        $insert(10, 90000);
+        $insert(7, 30000);
+        DB::table('practice_plays')->insert(['created_at' => '2026-03-19 09:00:00', 'duration_ms' => 20000]);
+
+        $history = fn (string $metric) => collect($this->withSession($session)
+            ->getJson("/admin/stat-history?metric={$metric}&days=3")->assertOk()->json('data'))->pluck('value', 'date');
+
+        $this->assertSame(['2026-03-18', '2026-03-19', '2026-03-20'], $history('games')->keys()->all());
+        $this->assertSame(3, $history('games')['2026-03-19']);
+        $this->assertSame(2, $history('dailyPlays')['2026-03-19']);
+        $this->assertSame(1, $history('perfects')['2026-03-19']);
+        $this->assertSame(2, $history('speedy')['2026-03-19']);
+        $this->assertSame(20000, $history('fastest')['2026-03-19']);
+        $this->assertNull($history('fastest')['2026-03-18']);
+        $this->assertNull($history('avgDuration')['2026-03-20']);
+        $this->assertEquals(46666.67, round($history('avgDuration')['2026-03-19'], 2));
+        $this->withSession($session)->getJson('/admin/stat-history?metric=bogus')->assertStatus(400);
+    }
 }
