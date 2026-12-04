@@ -535,6 +535,73 @@
       padding: 0 15px 15px;
     }
 
+    #score-history {
+      margin: 30px auto;
+      max-width: 600px;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+
+    .history-header {
+      width: 100%;
+      margin: 0;
+      border: 0;
+      background: transparent;
+      color: white;
+      font: inherit;
+      font-size: 1.3em;
+      font-weight: bold;
+      text-align: left;
+    }
+
+    .history-content {
+      padding: 0 15px 15px;
+    }
+
+    .history-legend {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px 16px;
+      color: #ddd;
+      font-size: 0.85em;
+      margin-bottom: 12px;
+    }
+
+    .history-swatch {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      margin-right: 4px;
+    }
+
+    .history-scroll {
+      overflow-x: auto;
+    }
+
+    .history-chart {
+      display: block;
+      width: 820px;
+      max-width: none;
+      height: 300px;
+    }
+
+    .history-chart text {
+      fill: #ddd;
+      font-size: 12px;
+    }
+
+    .history-chart .history-emoji {
+      font-size: 18px;
+    }
+
+    .history-scores {
+      text-align: left;
+      color: #ddd;
+      font-size: 0.9em;
+    }
 
 
     .bar-graph {
@@ -656,7 +723,7 @@
     }
 
     @media (max-width: 550px) {
-      #community-results {
+      #community-results, #score-history {
         margin: 20px 10px;
       }
       
@@ -764,6 +831,16 @@
     <button id="play-again" onClick="location.reload()">Play Again</button>
     <p id="copy-error" role="alert"></p>
     <div id="community-results"></div>
+    <div id="score-history">
+      <button type="button" class="community-header history-header" id="history-toggle"
+              aria-expanded="false" aria-controls="history-content">
+        <span>Your Score History</span><span class="toggle-arrow" aria-hidden="true">▶</span>
+      </button>
+      <div id="history-content" class="history-content" hidden>
+        <div id="history-status" role="status" aria-live="polite"></div>
+        <div id="history-graph"></div>
+      </div>
+    </div>
     <div id="result-breakdown"></div>
   </div>
   <div class="rules" id="rules">
@@ -821,7 +898,7 @@
     function getDeviceId() {
       try {
         let id = localStorage.getItem('deviceId');
-        if (!id) {
+        if (!id || !/^[0-9a-f-]{36}$/i.test(id)) {
           id = crypto.randomUUID();
           localStorage.setItem('deviceId', id);
         }
@@ -843,6 +920,135 @@
         throw error;
       }
       return response.json();
+    }
+
+    const historyToggle = document.getElementById("history-toggle");
+    const historyContent = document.getElementById("history-content");
+    const historyStatus = document.getElementById("history-status");
+    const historyGraph = document.getElementById("history-graph");
+    let historyRequest = 0;
+
+    historyToggle.addEventListener("click", async () => {
+      const expanded = historyToggle.getAttribute("aria-expanded") !== "true";
+      historyToggle.setAttribute("aria-expanded", String(expanded));
+      historyToggle.querySelector(".toggle-arrow").classList.toggle("expanded", expanded);
+      historyContent.hidden = !expanded;
+      const request = ++historyRequest;
+      if (!expanded) return;
+
+      historyStatus.textContent = "Loading score history...";
+      historyGraph.replaceChildren();
+      try {
+        const data = await api('/results/history');
+        if (request !== historyRequest) return;
+        renderScoreHistory(data);
+        historyStatus.textContent = data.results.length ? "" : "No daily scores recorded on this device in the last 30 days.";
+      } catch (error) {
+        if (request !== historyRequest) return;
+        console.error(error);
+        historyGraph.replaceChildren();
+        historyStatus.textContent = "Could not load score history. Check that browser storage is enabled, then close and reopen to retry.";
+      }
+    });
+
+    function renderScoreHistory(data) {
+      const dayMs = 24 * 60 * 60 * 1000;
+      const start = Date.parse(`${data.startDate}T00:00:00Z`);
+      const end = Date.parse(`${data.endDate}T00:00:00Z`);
+      if (!Array.isArray(data.results) || !Number.isFinite(start) || end - start !== 29 * dayMs) {
+        throw new Error("Invalid score history");
+      }
+      if (!data.results.length) return;
+
+      const points = data.results.map(entry => {
+        const day = (Date.parse(`${entry.date}T00:00:00Z`) - start) / dayMs;
+        if (!Number.isInteger(day) || day < 0 || day > 29 ||
+            !Number.isInteger(entry.score) || entry.score < 0 || entry.score > 10 ||
+            typeof entry.hardMode !== "boolean" || typeof entry.firstTen !== "boolean" ||
+            ![true, false, null].includes(entry.speedy)) {
+          throw new Error("Invalid score history result");
+        }
+        return { ...entry, day, x: 45 + day * 25, y: 250 - entry.score * 21 };
+      });
+
+      const legend = document.createElement("div");
+      legend.className = "history-legend";
+      for (const [label, color] of [["Regular", "#5bbcff"], ["Hard mode", "#ffae42"]]) {
+        const item = document.createElement("span");
+        const swatch = document.createElement("span");
+        swatch.className = "history-swatch";
+        swatch.style.backgroundColor = color;
+        item.append(swatch, label);
+        legend.appendChild(item);
+      }
+      const symbols = document.createElement("span");
+      symbols.textContent = "✨ First 10 of the day  🏃🏻 Speedy";
+      legend.appendChild(symbols);
+      const hint = document.createElement("p");
+      hint.textContent = "Scroll to see all 30 days.";
+
+      const svgNS = "http://www.w3.org/2000/svg";
+      const svg = document.createElementNS(svgNS, "svg");
+      svg.setAttribute("viewBox", "0 0 820 300");
+      svg.setAttribute("class", "history-chart");
+      svg.setAttribute("role", "img");
+      svg.setAttribute("aria-label", `Daily score history from ${data.startDate} to ${data.endDate}. Scores are listed below.`);
+      const element = (tag, attributes, text) => {
+        const node = document.createElementNS(svgNS, tag);
+        for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+        if (text !== undefined) node.textContent = text;
+        svg.appendChild(node);
+        return node;
+      };
+      for (const score of [0, 5, 10]) {
+        const y = 250 - score * 21;
+        element("line", { x1: 45, y1: y, x2: 770, y2: y, stroke: "#555" });
+        element("text", { x: 35, y: y + 4, "text-anchor": "end" }, String(score));
+      }
+      for (const day of [0, 7, 14, 21, 29]) {
+        const date = new Date(start + day * dayMs).toISOString().slice(0, 10);
+        element("text", { x: 45 + day * 25, y: 280, "text-anchor": "middle" }, date.slice(5));
+      }
+      points.forEach((point, index) => {
+        const previous = points[index - 1];
+        if (previous && point.day - previous.day >= 0 && point.day - previous.day <= 1) {
+          element("line", {
+            x1: previous.x, y1: previous.y, x2: point.x, y2: point.y,
+            stroke: "#ccc", "stroke-width": 2, class: "history-line",
+            "data-from": previous.date, "data-to": point.date,
+          });
+        }
+      });
+
+      const list = document.createElement("details");
+      list.className = "history-scores";
+      const summary = document.createElement("summary");
+      summary.textContent = "View scores as a list";
+      const items = document.createElement("ul");
+      for (const point of points) {
+        const color = point.hardMode ? "#ffae42" : "#5bbcff";
+        const marker = `${point.firstTen ? "✨" : ""}${point.speedy ? "🏃🏻" : ""}`;
+        const description = `${point.date}: ${point.score}/10, ${point.hardMode ? "hard mode" : "regular"}${point.firstTen ? ", first 10 of the day" : ""}${point.speedy ? ", speedy" : point.speedy === null ? ", speed not recorded" : ""}`;
+        if (marker) {
+          element("rect", { x: point.x - (point.firstTen && point.speedy ? 21 : 12), y: point.y - 13,
+            width: point.firstTen && point.speedy ? 42 : 24, height: 26, rx: 12,
+            fill: "#222", stroke: color, "stroke-width": 2, class: "history-marker", "data-date": point.date });
+          element("text", { x: point.x, y: point.y + 6, "text-anchor": "middle", class: "history-emoji" }, marker)
+            .appendChild(document.createElementNS(svgNS, "title")).textContent = description;
+        } else {
+          element("circle", { cx: point.x, cy: point.y, r: 5, fill: color, class: "history-marker", "data-date": point.date })
+            .appendChild(document.createElementNS(svgNS, "title")).textContent = description;
+        }
+        const item = document.createElement("li");
+        item.textContent = description;
+        items.appendChild(item);
+      }
+      list.append(summary, items);
+      const scroll = document.createElement("div");
+      scroll.className = "history-scroll";
+      scroll.appendChild(svg);
+      historyGraph.replaceChildren(legend, hint, scroll, list);
+      scroll.scrollLeft = scroll.scrollWidth;
     }
 
     function setLogo(variant) {

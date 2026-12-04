@@ -177,6 +177,78 @@ class GameApiTest extends TestCase
         $this->assertSame(1, DB::table('practice_plays')->whereNull('duration_ms')->count());
     }
 
+    public function test_score_history_returns_only_this_devices_daily_results_in_order(): void
+    {
+        $deviceId = (string) Str::uuid();
+        $this->postJson('/api/games', ['mode' => 'daily'])->assertOk();
+        $this->withHeader('X-Device-ID', $deviceId)->postJson('/api/results', $this->getTestResultData([
+            'answers' => array_fill(0, 10, true),
+            'durationMs' => 59999,
+        ]))->assertOk()->assertJsonPath('firstTen', true);
+        $this->postJson('/api/results', $this->getTestResultData([
+            'mode' => 'practice',
+            'durationMs' => 100,
+        ]))->assertOk();
+
+        $insert = function (string $date, ?string $device, int $score, ?int $duration, string $createdAt) {
+            DB::table('game_results')->insert([
+                'submission_id' => (string) Str::uuid(),
+                'device_id' => $device,
+                'date' => $date,
+                'hard_mode' => true,
+                'score' => $score,
+                'first_ten' => false,
+                'answers' => json_encode(array_fill(0, 10, false), JSON_THROW_ON_ERROR),
+                'duration_ms' => $duration,
+                'created_at' => $createdAt,
+                'updated_at' => $createdAt,
+            ]);
+        };
+        $insert('2026-02-13', $deviceId, 1, 1, '2026-02-13 08:00:00');
+        $insert('2026-02-14', $deviceId, 2, null, '2026-02-14 08:00:00');
+        $insert('2026-03-15', $deviceId, 3, 60000, '2026-03-15 10:00:00');
+        $insert('2026-03-15', (string) Str::uuid(), 4, 1, '2026-03-15 08:00:00');
+        $insert('2026-03-15', null, 5, 1, '2026-03-15 08:00:00');
+        $insert('2026-03-16', $deviceId, 6, 1, '2026-03-16 08:00:00');
+
+        $response = $this->withHeader('X-Device-ID', strtoupper($deviceId))->getJson('/api/results/history');
+        $response->assertOk()->assertHeader('Cache-Control', 'no-store, private')->assertExactJson([
+            'startDate' => '2026-02-14',
+            'endDate' => '2026-03-15',
+            'results' => [
+                ['date' => '2026-02-14', 'score' => 2, 'hardMode' => true, 'firstTen' => false, 'speedy' => null],
+                ['date' => '2026-03-15', 'score' => 3, 'hardMode' => true, 'firstTen' => false, 'speedy' => false],
+                ['date' => '2026-03-15', 'score' => 10, 'hardMode' => false, 'firstTen' => true, 'speedy' => true],
+            ],
+        ]);
+    }
+
+    public function test_score_history_uses_game_day_rollover_and_requires_device_id(): void
+    {
+        $deviceId = (string) Str::uuid();
+        DB::table('game_results')->insert([
+            'submission_id' => (string) Str::uuid(),
+            'device_id' => $deviceId,
+            'date' => '2026-02-14',
+            'hard_mode' => false,
+            'score' => 7,
+            'first_ten' => false,
+            'answers' => json_encode(array_fill(0, 10, false), JSON_THROW_ON_ERROR),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->getJson('/api/results/history')->assertNotFound();
+        $this->withHeader('X-Device-ID', 'invalid')->getJson('/api/results/history')->assertNotFound();
+        Carbon::setTestNow('2026-03-16 05:59:59 UTC');
+        $this->withHeader('X-Device-ID', $deviceId)->getJson('/api/results/history')
+            ->assertOk()->assertJsonCount(1, 'results');
+        Carbon::setTestNow('2026-03-16 06:00:00 UTC');
+        $this->getJson('/api/results/history')->assertOk()->assertExactJson([
+            'startDate' => '2026-02-15', 'endDate' => '2026-03-16', 'results' => [],
+        ]);
+    }
+
     public function test_fast_mode_is_unavailable_outside_local_environment(): void
     {
         $this->getJson('/api/config')->assertOk()->assertJsonPath('fastModeAvailable', false);

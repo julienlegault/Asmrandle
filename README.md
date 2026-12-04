@@ -52,6 +52,30 @@ stored in MySQL; historical CounterAPI counts are not automatically imported.
 Daily-result cookies created before this migration cannot reproduce the old
 client-generated puzzle.
 
+On the results page, open **Your Score History** to load the last 30 game
+days for this browser. The graph omits practice runs, breaks lines on unplayed
+days, and marks regular runs in blue and hard mode in orange. ✨ marks the
+day's first perfect score and 🏃🏻 marks a speedy run; both appear when
+applicable. Scroll the graph horizontally and use the score list for details.
+
+### Score history API
+
+`GET /api/results/history` loads history on demand. Send the same
+`X-Device-ID` used to submit scores; a missing or invalid ID returns 404.
+The response is `{"startDate":"2026-02-14","endDate":"2026-03-15",
+"results":[{"date":"2026-03-15","score":10,
+"hardMode":false,"firstTen":true,"speedy":true}]}`, ordered by game date
+and completion time (with insertion order breaking ties). It includes every
+recorded daily result for that ID from the current game date and preceding
+29 game dates, with no points for unplayed days. The game date rolls over at
+06:00 UTC. `firstTen` marks the first perfect score of the day; `speedy`
+means under 60 seconds and is `null` when the duration was not recorded.
+Practice scores and older results without a device ID cannot be included.
+Invalid stored device IDs are replaced automatically; results previously saved
+without a valid ID cannot be associated with the replacement.
+The ID is a client-generated identifier, not authentication: anyone who knows
+it can request its history. Responses are not cached.
+
 ## Admin dashboard
 
 After running migrations, create or update an admin account with

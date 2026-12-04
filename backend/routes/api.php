@@ -174,6 +174,31 @@ Route::middleware('throttle:120,1')->group(function () {
         return ['success' => true];
     });
 
+    Route::get('/results/history', function (Request $request, GameService $games, DeviceService $deviceService) {
+        $deviceId = $deviceService->getDeviceId($request);
+        abort_unless($deviceId, 404, 'No device ID provided.');
+
+        $endDate = $games->gameDate();
+        $startDate = \Illuminate\Support\Carbon::parse($endDate, 'UTC')->subDays(29)->toDateString();
+        $results = DB::table('game_results')
+            ->where('device_id', $deviceId)
+            ->whereBetween('date', [$startDate, $endDate])
+            ->orderBy('date')
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->get(['date', 'score', 'hard_mode', 'first_ten', 'duration_ms'])
+            ->map(fn ($result) => [
+                'date' => $result->date,
+                'score' => (int) $result->score,
+                'hardMode' => (bool) $result->hard_mode,
+                'firstTen' => (bool) $result->first_ten,
+                'speedy' => $result->duration_ms === null ? null : $result->duration_ms < 60000,
+            ]);
+
+        return response()->json(['startDate' => $startDate, 'endDate' => $endDate, 'results' => $results])
+            ->header('Cache-Control', 'no-store');
+    });
+
     Route::get('/results/today', function (Request $request, GameService $games, DeviceService $deviceService) {
         $deviceId = $deviceService->getDeviceId($request);
         abort_unless($deviceId, 404, 'No device ID provided.');
