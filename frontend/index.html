@@ -1907,7 +1907,7 @@
           resultText.textContent = `You got ${correctCount}/10 correct.`;
         }
         showResultBreakdown();
-        prefetchScoreHistory();
+        if (!previewDate) prefetchScoreHistory();
       }
 
       // Runs may assign a specific printing to a card; fall back to the default printing otherwise.
