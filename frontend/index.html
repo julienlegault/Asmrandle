@@ -617,9 +617,8 @@
 
       .history-chart {
         display: block;
-        width: 820px;
-        max-width: none;
-        height: 300px;
+        width: 100%;
+        height: auto;
       }
 
       .history-chart text {
@@ -631,10 +630,8 @@
         font-size: 18px;
       }
 
-      .history-scores {
-        text-align: left;
-        color: #ddd;
-        font-size: 0.9em;
+      .history-scroll-hint {
+        display: none;
       }
 
       .bar-graph {
@@ -756,6 +753,15 @@
       }
 
       @media (max-width: 550px) {
+        .history-chart {
+          width: 580px;
+          max-width: none;
+        }
+
+        .history-scroll-hint {
+          display: block;
+        }
+
         #community-results,
         #score-history {
           margin: 20px 10px;
@@ -894,6 +900,10 @@
           <span>Your Score History</span><span class="toggle-arrow" aria-hidden="true">▶</span>
         </button>
         <div id="history-content" class="history-content" hidden>
+          <div class="history-legend">
+            <span><span class="history-swatch legend-normal"></span>Normal plays</span>
+            <span><span class="history-swatch legend-hard"></span>Hard mode plays</span>
+          </div>
           <div id="history-status" role="status" aria-live="polite"></div>
           <div id="history-graph"></div>
         </div>
@@ -1010,6 +1020,24 @@
       const historyStatus = document.getElementById('history-status');
       const historyGraph = document.getElementById('history-graph');
       let historyRequest = 0;
+      let historyPromise = null;
+
+      function loadScoreHistory() {
+        if (!historyPromise) {
+          historyPromise = api('/results/history').then(
+            (data) => ({ data }),
+            (error) => {
+              console.error(error);
+              return { error };
+            }
+          );
+        }
+        return historyPromise;
+      }
+
+      function prefetchScoreHistory() {
+        setTimeout(loadScoreHistory, 0);
+      }
 
       historyToggle.addEventListener('click', async () => {
         const expanded = historyToggle.getAttribute('aria-expanded') !== 'true';
@@ -1022,15 +1050,22 @@
         historyStatus.textContent = 'Loading score history...';
         historyGraph.replaceChildren();
         try {
-          const data = await api('/results/history');
+          const response = await loadScoreHistory();
           if (request !== historyRequest) return;
-          renderScoreHistory(data);
-          historyStatus.textContent = data.results.length
+          if (response.error) {
+            historyPromise = null;
+            historyStatus.textContent =
+              'Could not load score history. Check that browser storage is enabled, then close and reopen to retry.';
+            return;
+          }
+          renderScoreHistory(response.data);
+          historyStatus.textContent = response.data.results.length
             ? ''
             : 'No daily scores recorded on this device in the last 30 days.';
         } catch (error) {
           if (request !== historyRequest) return;
           console.error(error);
+          historyPromise = null;
           historyGraph.replaceChildren();
           historyStatus.textContent =
             'Could not load score history. Check that browser storage is enabled, then close and reopen to retry.';
@@ -1061,36 +1096,22 @@
           ) {
             throw new Error('Invalid score history result');
           }
-          return { ...entry, day, x: 45 + day * 25, y: 250 - entry.score * 21 };
+          const description = `${entry.date}: ${entry.score}/10, ${entry.hardMode ? 'hard mode' : 'regular'}${entry.firstTen ? ', first 10 of the day' : ''}${entry.speedy ? ', speedy' : entry.speedy === null ? ', speed not recorded' : ''}`;
+          return { ...entry, day, x: 45 + day * 17, y: 250 - entry.score * 21, description };
         });
 
-        const legend = document.createElement('div');
-        legend.className = 'history-legend';
-        for (const [label, color] of [
-          ['Regular', '#5bbcff'],
-          ['Hard mode', '#ffae42'],
-        ]) {
-          const item = document.createElement('span');
-          const swatch = document.createElement('span');
-          swatch.className = 'history-swatch';
-          swatch.style.backgroundColor = color;
-          item.append(swatch, label);
-          legend.appendChild(item);
-        }
-        const symbols = document.createElement('span');
-        symbols.textContent = '✨ First 10 of the day  🏃🏻 Speedy';
-        legend.appendChild(symbols);
         const hint = document.createElement('p');
+        hint.className = 'history-scroll-hint';
         hint.textContent = 'Scroll to see all 30 days.';
 
         const svgNS = 'http://www.w3.org/2000/svg';
         const svg = document.createElementNS(svgNS, 'svg');
-        svg.setAttribute('viewBox', '0 0 820 300');
+        svg.setAttribute('viewBox', '0 0 580 300');
         svg.setAttribute('class', 'history-chart');
         svg.setAttribute('role', 'img');
         svg.setAttribute(
           'aria-label',
-          `Daily score history from ${data.startDate} to ${data.endDate}. Scores are listed below.`
+          `Daily score history from ${data.startDate} to ${data.endDate}. ${points.map((point) => point.description).join('. ')}`
         );
         const element = (tag, attributes, text) => {
           const node = document.createElementNS(svgNS, tag);
@@ -1101,12 +1122,12 @@
         };
         for (const score of [0, 5, 10]) {
           const y = 250 - score * 21;
-          element('line', { x1: 45, y1: y, x2: 770, y2: y, stroke: '#555' });
+          element('line', { x1: 45, y1: y, x2: 538, y2: y, stroke: '#555' });
           element('text', { x: 35, y: y + 4, 'text-anchor': 'end' }, String(score));
         }
         for (const day of [0, 7, 14, 21, 29]) {
           const date = new Date(start + day * dayMs).toISOString().slice(0, 10);
-          element('text', { x: 45 + day * 25, y: 280, 'text-anchor': 'middle' }, date.slice(5));
+          element('text', { x: 45 + day * 17, y: 280, 'text-anchor': 'middle' }, date.slice(5));
         }
         points.forEach((point, index) => {
           const previous = points[index - 1];
@@ -1125,52 +1146,35 @@
           }
         });
 
-        const list = document.createElement('details');
-        list.className = 'history-scores';
-        const summary = document.createElement('summary');
-        summary.textContent = 'View scores as a list';
-        const items = document.createElement('ul');
         for (const point of points) {
-          const color = point.hardMode ? '#ffae42' : '#5bbcff';
+          const color = point.hardMode ? '#c42757' : '#62a451';
           const marker = `${point.firstTen ? '✨' : ''}${point.speedy ? '🏃🏻' : ''}`;
-          const description = `${point.date}: ${point.score}/10, ${point.hardMode ? 'hard mode' : 'regular'}${point.firstTen ? ', first 10 of the day' : ''}${point.speedy ? ', speedy' : point.speedy === null ? ', speed not recorded' : ''}`;
+          element('circle', {
+            cx: point.x,
+            cy: point.y,
+            r: 5,
+            fill: color,
+            class: 'history-marker',
+            'data-date': point.date,
+          }).appendChild(document.createElementNS(svgNS, 'title')).textContent = point.description;
           if (marker) {
-            element('rect', {
-              x: point.x - (point.firstTen && point.speedy ? 21 : 12),
-              y: point.y - 13,
-              width: point.firstTen && point.speedy ? 42 : 24,
-              height: 26,
-              rx: 12,
-              fill: '#222',
-              stroke: color,
-              'stroke-width': 2,
-              class: 'history-marker',
-              'data-date': point.date,
-            });
             element(
               'text',
-              { x: point.x, y: point.y + 6, 'text-anchor': 'middle', class: 'history-emoji' },
+              {
+                x: point.x,
+                y: point.y - 12,
+                'text-anchor': 'middle',
+                class: 'history-emoji',
+                'data-date': point.date,
+              },
               marker
-            ).appendChild(document.createElementNS(svgNS, 'title')).textContent = description;
-          } else {
-            element('circle', {
-              cx: point.x,
-              cy: point.y,
-              r: 5,
-              fill: color,
-              class: 'history-marker',
-              'data-date': point.date,
-            }).appendChild(document.createElementNS(svgNS, 'title')).textContent = description;
+            );
           }
-          const item = document.createElement('li');
-          item.textContent = description;
-          items.appendChild(item);
         }
-        list.append(summary, items);
         const scroll = document.createElement('div');
         scroll.className = 'history-scroll';
         scroll.appendChild(svg);
-        historyGraph.replaceChildren(legend, hint, scroll, list);
+        historyGraph.replaceChildren(hint, scroll);
         scroll.scrollLeft = scroll.scrollWidth;
       }
 
@@ -1711,6 +1715,7 @@
               result.style.display = 'block';
               showCommunityResults();
               showResultBreakdown();
+              prefetchScoreHistory();
               return;
             }
 
@@ -1736,6 +1741,7 @@
               result.style.display = 'block';
               showCommunityResults();
               showResultBreakdown();
+              prefetchScoreHistory();
               return;
             }
           }
@@ -1873,6 +1879,7 @@
           resultText.textContent = `You got ${correctCount}/10 correct.`;
         }
         showResultBreakdown();
+        prefetchScoreHistory();
       }
 
       // Runs may assign a specific printing to a card; fall back to the default printing otherwise.

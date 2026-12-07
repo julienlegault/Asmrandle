@@ -33,7 +33,7 @@ test.beforeEach(async ({ page }) => {
     });
 });
 
-test('history loads on demand and shows daily points, gaps, modes and both special markers', async ({ page }) => {
+test('history shows daily points, gaps, modes and both special markers', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 800 });
     let requests = 0;
     await page.route('**/api/results/history', route => {
@@ -53,7 +53,7 @@ test('history loads on demand and shows daily points, gaps, modes and both speci
     await page.goto(url);
     await page.click('#start-daily');
     await expect(page.locator('#result')).toBeVisible();
-    expect(requests).toBe(0);
+    await expect.poll(() => requests).toBe(1);
     const toggle = page.getByRole('button', { name: 'Your Score History' });
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
@@ -61,17 +61,53 @@ test('history loads on demand and shows daily points, gaps, modes and both speci
     await expect(page.locator('.history-line')).toHaveCount(3);
     await expect(page.locator('.history-line[data-from="2026-02-15"][data-to="2026-02-17"]')).toHaveCount(0);
     await expect(page.locator('.history-line[data-from="2026-02-17"][data-to="2026-02-18"]')).toHaveCount(1);
-    await expect(page.locator('circle.history-marker').first()).toHaveAttribute('fill', '#5bbcff');
-    await expect(page.locator('rect.history-marker').first()).toHaveAttribute('stroke', '#ffae42');
+    await expect(page.locator('circle.history-marker').first()).toHaveAttribute('fill', '#62a451');
+    await expect(page.locator('circle.history-marker').nth(1)).toHaveAttribute('fill', '#c42757');
+    await expect(page.locator('rect.history-marker')).toHaveCount(0);
     expect(await page.locator('.history-emoji').evaluateAll(nodes => nodes.map(node => node.firstChild.textContent)))
         .toEqual(['✨', '🏃🏻', '✨🏃🏻']);
-    await page.getByText('View scores as a list').click();
-    await expect(page.locator('.history-scores li')).toHaveCount(5);
-    await expect(page.locator('.history-scores li').last()).toContainText('speed not recorded');
+    for (const date of ['2026-02-15', '2026-02-17', '2026-02-18']) {
+        const dot = page.locator(`circle.history-marker[data-date="${date}"]`).first();
+        const emoji = page.locator(`.history-emoji[data-date="${date}"]`);
+        const dotBox = await dot.boundingBox();
+        const emojiBox = await emoji.boundingBox();
+        expect(emojiBox.y + emojiBox.height).toBeLessThan(dotBox.y);
+    }
+    await expect(page.locator('#history-graph details')).toHaveCount(0);
+    await expect(page.getByText('View scores as a list')).toHaveCount(0);
+    await expect(page.locator('.history-chart')).toHaveAttribute('aria-label', /2026-02-18: 6\/10, regular, speed not recorded/);
+    await expect(page.locator('.history-legend')).toHaveText('Normal plays Hard mode plays');
+    for (const mode of ['normal', 'hard']) {
+        const historyColor = await page.locator(`.history-legend .legend-${mode}`).evaluate(el => getComputedStyle(el).backgroundImage);
+        const communityColor = await page.locator(`#community-results .legend-${mode}`).evaluate(el => getComputedStyle(el).backgroundImage);
+        expect(historyColor).toBe(communityColor);
+    }
     expect(await page.locator('.history-scroll').evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
     expect(await page.locator('.history-scroll').evaluate(el => el.scrollLeft)).toBeGreaterThan(0);
     await toggle.click();
     await expect(page.locator('#history-content')).toBeHidden();
+});
+
+test('history fits larger screens without a horizontal scrollbar', async ({ page }) => {
+    await page.route('**/api/results/history', route => route.fulfill({ json: {
+        startDate: '2026-02-14', endDate: '2026-03-15',
+        results: [
+            { date: '2026-02-14', score: 5, hardMode: false, firstTen: false, speedy: false },
+            { date: '2026-03-15', score: 10, hardMode: true, firstTen: true, speedy: true },
+        ],
+    } }));
+    await page.goto(url);
+    await page.click('#start-daily');
+    await page.click('#history-toggle');
+    await expect(page.locator('.history-marker')).toHaveCount(2);
+    for (const width of [551, 768, 1920, 3840]) {
+        await page.setViewportSize({ width, height: width === 3840 ? 2160 : 1080 });
+        await expect(page.locator('.history-scroll-hint')).toBeHidden();
+        expect(await page.locator('.history-scroll').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    }
+    await page.setViewportSize({ width: 550, height: 800 });
+    await expect(page.locator('.history-scroll-hint')).toBeVisible();
+    expect(await page.locator('.history-scroll').evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
 });
 
 test('history reports errors, retries and handles an empty history', async ({ page }) => {
@@ -138,7 +174,7 @@ test('an existing valid device ID is preserved for score history', async ({ page
     expect(await page.evaluate(() => localStorage.getItem('deviceId'))).toBe(device);
 });
 
-test('a late response cannot replace a newer history request', async ({ page }) => {
+test('a pending history request does not block the rest of the results page and is shared on reopen', async ({ page }) => {
     let release;
     let requested;
     const blocked = new Promise(resolve => { release = resolve; });
@@ -146,28 +182,68 @@ test('a late response cannot replace a newer history request', async ({ page }) 
     let requests = 0;
     await page.route('**/api/results/history', async route => {
         requests++;
-        if (requests === 1) {
-            requested();
-            await blocked;
-            return route.fulfill({ json: {
-                startDate: '2026-02-14', endDate: '2026-03-15',
-                results: [{ date: '2026-03-15', score: 9, hardMode: false, firstTen: false, speedy: false }],
-            } });
-        }
-        return route.fulfill({ json: { startDate: '2026-02-14', endDate: '2026-03-15', results: [] } });
+        requested();
+        await blocked;
+        return route.fulfill({ json: {
+            startDate: '2026-02-14', endDate: '2026-03-15',
+            results: [{ date: '2026-03-15', score: 9, hardMode: false, firstTen: false, speedy: false }],
+        } });
     });
     await page.goto(url);
     await page.click('#start-daily');
-    await page.click('#history-toggle');
     await received;
+    await expect(page.locator('#result-text')).toContainText('already played');
+    await expect(page.locator('#result-breakdown .result-item')).toHaveCount(10);
+    await expect(page.locator('#play-again')).toBeVisible();
+    await page.locator('#community-results .community-header').click();
+    await expect(page.locator('#community-content')).toHaveClass(/expanded/);
+    await page.click('#history-toggle');
+    await expect(page.locator('#history-status')).toContainText('Loading');
+    await expect(page.locator('.history-legend')).toBeVisible();
+    await expect(page.locator('.history-chart')).toHaveCount(0);
     await page.click('#history-toggle');
     await page.click('#history-toggle');
-    await expect(page.locator('#history-status')).toContainText('No daily scores');
+    expect(requests).toBe(1);
     const response = page.waitForResponse('**/api/results/history');
     release();
     await response;
-    await expect(page.locator('#history-status')).toContainText('No daily scores');
-    await expect(page.locator('.history-marker')).toHaveCount(0);
+    await expect(page.locator('.history-marker')).toHaveCount(1);
+    await expect(page.locator('#history-status')).toBeEmpty();
+});
+
+test('daily history is fetched only after the new result is saved', async ({ page }) => {
+    let releaseSave;
+    let saveRequested;
+    const saveBlocked = new Promise(resolve => { releaseSave = resolve; });
+    const saveReceived = new Promise(resolve => { saveRequested = resolve; });
+    let historyRequests = 0;
+    await page.route('**/api/results/today', route => route.fulfill({ status: 404 }));
+    await page.route('**/api/results', async route => {
+        saveRequested();
+        await saveBlocked;
+        return route.fulfill({ json: { firstTen: true } });
+    });
+    await page.route('**/api/results/history', route => {
+        historyRequests++;
+        return route.fulfill({ json: {
+            startDate: '2026-02-14', endDate: '2026-03-15',
+            results: [{ date: '2026-03-15', score: 10, hardMode: false, firstTen: true, speedy: true }],
+        } });
+    });
+    await page.goto(url);
+    await page.check('#fast-mode');
+    await page.click('#start-daily');
+    for (let i = 0; i < 10; i++) {
+        await page.locator('#game .card').first().click();
+        await page.waitForSelector('.overlay', { state: 'hidden' });
+    }
+    await saveReceived;
+    expect(historyRequests).toBe(0);
+    releaseSave();
+    await expect(page.locator('#result')).toBeVisible();
+    await expect.poll(() => historyRequests).toBe(1);
+    await page.click('#history-toggle');
+    await expect(page.locator('.history-marker')).toHaveCount(1);
 });
 
 test('practice results can open daily history without including the practice score', async ({ page }) => {
@@ -184,7 +260,7 @@ test('practice results can open daily history without including the practice sco
         await page.waitForSelector('.overlay', { state: 'hidden' });
     }
     await expect(page.locator('#result')).toBeVisible();
-    expect(requests).toBe(0);
+    await expect.poll(() => requests).toBe(1);
     await page.click('#history-toggle');
     await expect(page.locator('#history-status')).toContainText('No daily scores');
     expect(requests).toBe(1);
