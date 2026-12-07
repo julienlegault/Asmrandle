@@ -80,7 +80,7 @@ class SeedGameResults extends Command
 
         $this->newLine();
         $totalInserted = DB::table('game_results')->count();
-        $this->info("✓ Game results seeding complete!");
+        $this->info('✓ Game results seeding complete!');
         $this->info("Total game results in database: {$totalInserted}");
 
         return self::SUCCESS;

@@ -351,7 +351,7 @@ class AdminTest extends TestCase
         $id = DB::table('admin_accounts')->insertGetId([
             'username' => 'admin', 'password' => $hash, 'created_at' => now(), 'updated_at' => now(),
         ]);
-        
+
         // Insert game results for two different dates
         $cards = [];
         for ($i = 0; $i < 20; $i++) {
@@ -363,7 +363,7 @@ class AdminTest extends TestCase
         DB::table('daily_challenges')->insertOrIgnore([
             'date' => '2026-03-19', 'cards' => json_encode($cards), 'created_at' => now(), 'updated_at' => now(),
         ]);
-        
+
         // Add game results for past dates
         for ($i = 0; $i < 5; $i++) {
             DB::table('game_results')->insert([
@@ -372,7 +372,7 @@ class AdminTest extends TestCase
                 'created_at' => '2026-03-18 12:00:00', 'updated_at' => '2026-03-18 12:00:00',
             ]);
         }
-        
+
         for ($i = 0; $i < 8; $i++) {
             DB::table('game_results')->insert([
                 'submission_id' => (string) Str::uuid(), 'date' => '2026-03-19', 'hard_mode' => false,
@@ -380,9 +380,9 @@ class AdminTest extends TestCase
                 'created_at' => '2026-03-19 12:00:00', 'updated_at' => '2026-03-19 12:00:00',
             ]);
         }
-        
+
         $session = ['admin' => ['id' => $id, 'password_hash' => $hash]];
-        
+
         // Test viewing today's date (default) - gameDate() will be 2026-03-20
         $this->withSession($session)->get('/admin')
             ->assertOk()
@@ -390,7 +390,7 @@ class AdminTest extends TestCase
             ->assertViewHas('gameDate', '2026-03-20')
             ->assertSee('date-selector', false)
             ->assertSee('max="2026-03-20"', false);
-        
+
         // Test viewing historical date - yesterday
         $this->withSession($session)->get('/admin?date=2026-03-19')
             ->assertOk()
@@ -400,7 +400,7 @@ class AdminTest extends TestCase
             ->assertViewHas('results', function ($results) {
                 return $results->count() === 8;
             });
-        
+
         // Test viewing historical date - two days ago
         $this->withSession($session)->get('/admin?date=2026-03-18')
             ->assertOk()
@@ -408,12 +408,12 @@ class AdminTest extends TestCase
             ->assertViewHas('results', function ($results) {
                 return $results->count() === 5;
             });
-        
+
         // Test that future dates are rejected (redirects or ignores the parameter)
         $this->withSession($session)->get('/admin?date=2026-03-21')
             ->assertOk()
             ->assertViewHas('date', '2026-03-20'); // Should default back to today
-        
+
         // Test invalid date format is handled gracefully
         $this->withSession($session)->get('/admin?date=invalid-date')
             ->assertOk()

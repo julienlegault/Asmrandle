@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Services\GameService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
@@ -47,7 +48,7 @@ class GameApiTest extends TestCase
         $time = now()->subSeconds(30);
         // Format to match JavaScript's toISOString(): 2026-03-15T11:59:30.000Z
         $startedAt = $time->format('Y-m-d\TH:i:s.000\Z');
-        
+
         return array_merge([
             'mode' => 'daily',
             'date' => '2026-03-15',
@@ -184,7 +185,7 @@ class GameApiTest extends TestCase
 
     public function test_daily_preview_is_local_only_and_does_not_start_the_scheduled_run(): void
     {
-        $cards = app(\App\Services\GameService::class)->selectCards();
+        $cards = app(GameService::class)->selectCards();
         DB::table('daily_challenges')->insert([
             'date' => '2026-03-20',
             'cards' => json_encode($cards, JSON_THROW_ON_ERROR),
