@@ -139,11 +139,11 @@ authorization or clarify the applicable terms with EDHREC first.
 The web container does not import or refresh card data. Run these commands in
 separate Cloud Run Jobs:
 
-| Job | Artisan arguments | Cloud Scheduler frequency (UTC) |
-| --- | --- | --- |
-| Database migration | `migrate --force` | Manual only |
-| Scryfall import | `cards:import` | `0 2 1 * *` (monthly, 1st at 02:00) |
-| Full EDHREC refresh | `cards:refresh-edhrec` | `0 7 * * 0` (Sunday at 07:00) |
+| Job                    | Artisan arguments                | Cloud Scheduler frequency (UTC)          |
+| ---------------------- | -------------------------------- | ---------------------------------------- |
+| Database migration     | `migrate --force`                | Manual only                              |
+| Scryfall import        | `cards:import`                   | `0 2 1 * *` (monthly, 1st at 02:00)      |
+| Full EDHREC refresh    | `cards:refresh-edhrec`           | `0 7 * * 0` (Sunday at 07:00)            |
 | Partial EDHREC refresh | `cards:refresh-edhrec --partial` | `0 7 * * 1-6` (Monday-Saturday at 07:00) |
 
 The partial job randomly selects up to 5% of the total legal catalog (rounded
