@@ -1,14 +1,16 @@
 <?php
 
-use App\Services\GameService;
 use App\Services\DeviceService;
+use App\Services\GameService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('throttle:120,1')->group(function () {
     Route::get('/config', function (GameService $games) {
         $date = $games->gameDate();
+
         return response()->json([
             'fastModeAvailable' => app()->environment('local'),
             'logo' => $games->logoForDate($date),
@@ -113,12 +115,12 @@ Route::middleware('throttle:120,1')->group(function () {
         return DB::transaction(function () use ($data, $deviceId) {
             $challenge = DB::table('daily_challenges')->where('date', $data['date'])->lockForUpdate()->first();
             abort_unless($challenge, 409, 'The daily challenge has not been started.');
-            
+
             $existing = DB::table('game_results')
                 ->where('submission_id', $data['submissionId'])
                 ->lockForUpdate()
                 ->first();
-            
+
             if ($existing) {
                 abort_unless(
                     $existing->date === $data['date']
@@ -130,18 +132,18 @@ Route::middleware('throttle:120,1')->group(function () {
 
                 return ['firstTen' => (bool) $existing->first_ten];
             }
-            
+
             $score = count(array_filter($data['answers']));
-            
+
             // Lock game_results to prevent race condition on first 10 check
             $perfectExists = DB::table('game_results')
                 ->where('date', $data['date'])
                 ->where('score', 10)
                 ->lockForUpdate()
                 ->exists();
-            
-            $firstTen = $score === 10 && !$perfectExists;
-            
+
+            $firstTen = $score === 10 && ! $perfectExists;
+
             DB::table('game_results')->insert([
                 'submission_id' => $data['submissionId'],
                 'device_id' => $deviceId,
@@ -151,7 +153,7 @@ Route::middleware('throttle:120,1')->group(function () {
                 'first_ten' => $firstTen,
                 'answers' => json_encode($data['answers'], JSON_THROW_ON_ERROR),
                 'duration_ms' => $data['durationMs'] ?? null,
-                'started_at' => \Illuminate\Support\Carbon::parse($data['startedAt']),
+                'started_at' => Carbon::parse($data['startedAt']),
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
@@ -164,7 +166,7 @@ Route::middleware('throttle:120,1')->group(function () {
         $result = DB::table('game_results')
             ->where('submission_id', $submissionId)
             ->first();
-        
+
         abort_unless($result, 404);
 
         DB::table('game_results')
@@ -187,8 +189,8 @@ Route::middleware('throttle:120,1')->group(function () {
 
         $elapsedSeconds = null;
         if ($result->started_at && $result->created_at) {
-            $start = \Illuminate\Support\Carbon::parse($result->started_at);
-            $end = \Illuminate\Support\Carbon::parse($result->created_at);
+            $start = Carbon::parse($result->started_at);
+            $end = Carbon::parse($result->created_at);
             $elapsedSeconds = round(abs($end->diffInMilliseconds($start)) / 1000, 1);
         }
 
@@ -217,8 +219,8 @@ Route::middleware('throttle:120,1')->group(function () {
 
         $elapsedSeconds = null;
         if ($result->started_at && $result->created_at) {
-            $start = \Illuminate\Support\Carbon::parse($result->started_at);
-            $end = \Illuminate\Support\Carbon::parse($result->created_at);
+            $start = Carbon::parse($result->started_at);
+            $end = Carbon::parse($result->created_at);
             $elapsedSeconds = round(abs($end->diffInMilliseconds($start)) / 1000, 1);
         }
 
