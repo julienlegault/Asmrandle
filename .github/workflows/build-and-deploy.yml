@@ -35,7 +35,7 @@ jobs:
       - run: php backend/vendor/bin/phpunit --configuration backend/phpunit.xml
       - run: npm ci
       - name: Check JavaScript/CSS formatting with Prettier
-        run: npx prettier --check "**/*.{js,jsx,ts,tsx,json,css,html,yml,yaml}" --ignore-path .prettierignore
+        run: npm run format:check
       - run: npx playwright install --with-deps chromium
       - name: Start test application
         run: |

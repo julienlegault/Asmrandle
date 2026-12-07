@@ -9,5 +9,7 @@ backend/bootstrap/
 backend/storage/
 backend/vendor/
 frontend/dist/
+playwright-report/
+test-results/
 *.lock
 *.log
