@@ -181,7 +181,7 @@ Route::middleware('throttle:120,1')->group(function () {
         abort_unless($deviceId, 404, 'No device ID provided.');
 
         $endDate = $games->gameDate();
-        $startDate = \Illuminate\Support\Carbon::parse($endDate, 'UTC')->subDays(29)->toDateString();
+        $startDate = Carbon::parse($endDate, 'UTC')->subDays(29)->toDateString();
         $results = DB::table('game_results')
             ->where('device_id', $deviceId)
             ->whereBetween('date', [$startDate, $endDate])
