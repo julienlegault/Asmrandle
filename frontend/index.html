@@ -1349,15 +1349,23 @@
         }
       }
 
-      async function fetchRound(round) {
+      async function fetchRoundCards(round) {
         const data = await api(`/games/${encodeURIComponent(gameId)}/rounds/${round}`);
         if (!Array.isArray(data.cards) || data.cards.length !== 2)
           throw new Error('Invalid card data');
-        cardData.splice(round * 2, 2, ...data.cards);
+        return data.cards;
+      }
+
+      async function fetchRound(round) {
+        const cards = await fetchRoundCards(round);
+        cardData.splice(round * 2, 2, ...cards);
       }
 
       async function fetchAllCardData() {
-        for (let round = 0; round < 10; round++) await fetchRound(round);
+        const rounds = await Promise.all(
+          Array.from({ length: 10 }, (_, round) => fetchRoundCards(round))
+        );
+        cardData = rounds.flat();
       }
 
       async function fetchCommunityData() {
@@ -1370,8 +1378,7 @@
           const result = await api('/results/today');
           return result;
         } catch (error) {
-          // Return null if no result found (404) or other errors
-          // This will trigger fallback to cookie-based lookup
+          if (error.status !== 404) console.error("Could not load today's result:", error);
           return null;
         }
       }
@@ -1694,7 +1701,10 @@
               firstTen = todayResult.firstTen;
               resultArray = todayResult.answers;
               submissionId = todayResult.submissionId;
-              await fetchAllCardData();
+              if (!Array.isArray(todayResult.cards) || todayResult.cards.length !== 20) {
+                throw new Error('Invalid completed game card data');
+              }
+              cardData = todayResult.cards;
               communityDataPromise = fetchCommunityData();
               correctCount = resultArray.filter((item) => item).length;
               resultToCopy = getResultEmojiString();

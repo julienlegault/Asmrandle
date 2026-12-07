@@ -985,6 +985,11 @@ test.describe('Asmrandle E2E Tests', () => {
             hardMode: false,
             answers: Array(10).fill(false),
             submissionId,
+            elapsedSeconds: null,
+            cards: Array.from({ length: 10 }, () => [
+              { name: 'one', popularity: 80, img: '/images/Logo-Play.png' },
+              { name: 'two', popularity: 20, img: '/images/Logo-Play.png' },
+            ]).flat(),
           },
         });
       if (pathname.includes('/rounds/'))

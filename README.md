@@ -45,8 +45,9 @@ browser test seeder must never be used for production data.
   double-faced cards to existing EDHRec pages; it is not served to browsers.
 
 The API persists one snapshot of 20 cards per daily challenge, and returns
-only the current pair. The challenge and community statistics roll over at
-06:00 UTC. Each press of Practice selects a new random snapshot of 20 eligible
+one pair per round during play. A completed daily result retrieved by device ID
+also includes the full snapshot for the results page. The challenge and
+community statistics roll over at 06:00 UTC. Each press of Practice selects a new random snapshot of 20 eligible
 cards without replacement; the snapshot stays fixed for that game. Community results are
 stored in MySQL; historical CounterAPI counts are not automatically imported.
 Daily-result cookies created before this migration cannot reproduce the old

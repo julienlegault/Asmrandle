@@ -74,6 +74,27 @@ class GameApiTest extends TestCase
         $this->getJson('/api/games/2026-03-15/rounds/0')->assertNotFound();
     }
 
+    public function test_completed_daily_result_includes_the_snapshot_only_for_the_recorded_device(): void
+    {
+        $deviceId = (string) Str::uuid();
+        $otherDeviceId = (string) Str::uuid();
+        $this->postJson('/api/games', ['mode' => 'daily'])->assertOk();
+        $snapshot = json_decode(DB::table('daily_challenges')->where('date', '2026-03-15')->value('cards'), true, flags: JSON_THROW_ON_ERROR);
+
+        $this->withHeader('X-Device-ID', $deviceId)->getJson('/api/results/today')->assertNotFound();
+        $this->withHeader('X-Device-ID', $deviceId)->postJson('/api/results', $this->getTestResultData())->assertOk();
+        DB::table('cards')->update(['inclusion' => 99, 'legal' => false]);
+
+        $this->withHeader('X-Device-ID', $deviceId)->getJson('/api/results/today')
+            ->assertOk()->assertJsonCount(20, 'cards')->assertJsonPath('cards', $snapshot);
+        $this->withHeader('X-Device-ID', $otherDeviceId)->getJson('/api/results/today')->assertNotFound();
+        $this->getJson('/api/games/2026-03-15/rounds/0')
+            ->assertOk()->assertJsonPath('cards', array_slice($snapshot, 0, 2));
+        DB::table('daily_challenges')->where('date', '2026-03-15')->delete();
+        $this->withHeader('X-Device-ID', $deviceId)->getJson('/api/results/today')->assertStatus(500);
+        $this->assertDatabaseMissing('daily_challenges', ['date' => '2026-03-15']);
+    }
+
     public function test_practice_games_return_only_one_pair_per_round(): void
     {
         $id = $this->postJson('/api/games', ['mode' => 'practice'])->assertOk()->json('id');

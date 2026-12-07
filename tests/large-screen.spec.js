@@ -24,6 +24,7 @@ test('large screens scale the desktop game without clipping its content', async 
           firstTen: false,
           answers: Array(10).fill(true),
           elapsedSeconds: null,
+          cards: Array.from({ length: 10 }, () => cards).flat(),
         },
       });
     if (pathname === '/api/community')

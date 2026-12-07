@@ -212,6 +212,9 @@ Route::middleware('throttle:120,1')->group(function () {
 
         abort_unless($result, 404, 'No result found for today on this device.');
 
+        $cards = DB::table('daily_challenges')->where('date', $result->date)->value('cards');
+        abort_if($cards === null, 500, 'The completed daily challenge is unavailable.');
+
         $elapsedSeconds = null;
         if ($result->started_at && $result->created_at) {
             $start = Carbon::parse($result->started_at);
@@ -228,6 +231,7 @@ Route::middleware('throttle:120,1')->group(function () {
             'submissionId' => $result->submission_id,
             'date' => $result->date,
             'elapsedSeconds' => $elapsedSeconds,
+            'cards' => json_decode($cards, true, flags: JSON_THROW_ON_ERROR),
         ];
     });
 

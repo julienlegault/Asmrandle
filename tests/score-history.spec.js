@@ -18,6 +18,10 @@ test.beforeEach(async ({ page }) => {
         if (requestUrl.pathname === '/api/results/today') return route.fulfill({ json: {
             score: 8, hardMode: false, firstTen: false, answers: Array(10).fill(true),
             submissionId: '00000000-0000-4000-8000-000000000001', elapsedSeconds: 100,
+            cards: Array.from({ length: 10 }, () => [
+                { name: 'first', popularity: 80, img: '/image.png', artImg: '/image.png', flavorText: '' },
+                { name: 'second', popularity: 20, img: '/image.png', artImg: '/image.png', flavorText: '' },
+            ]).flat(),
         } });
         if (requestUrl.pathname.startsWith('/api/games/') && requestUrl.pathname.includes('/rounds/')) {
             return route.fulfill({ json: { cards: [
@@ -31,6 +35,64 @@ test.beforeEach(async ({ page }) => {
         if (requestUrl.pathname === '/api/results') return route.fulfill({ json: { firstTen: false } });
         return route.abort();
     });
+});
+
+test('completed daily results use the returned snapshot without round requests', async ({ page }) => {
+    let roundRequests = 0;
+    await page.route('**/api/games/*/rounds/*', route => {
+        roundRequests++;
+        return route.abort();
+    });
+    await page.goto(url);
+    await page.click('#start-daily');
+    await expect(page.locator('#result-text')).toContainText('already played');
+    await expect(page.locator('#result-breakdown .result-item')).toHaveCount(10);
+    await expect(page.locator('#result-breakdown .result-item').first().locator('.result-winner img'))
+        .toHaveAttribute('src', '/image.png');
+    expect(roundRequests).toBe(0);
+});
+
+test('a malformed completed snapshot shows an error instead of starting another game', async ({ page }) => {
+    await page.route('**/api/results/today', route => route.fulfill({ json: {
+        hardMode: false, firstTen: false, answers: Array(10).fill(true), cards: [],
+    } }));
+    await page.goto(url);
+    await page.click('#start-daily');
+    await expect(page.locator('#game-error')).toContainText('Could not start the game');
+    await expect(page.locator('#result')).toBeHidden();
+});
+
+test('legacy cookie results fetch rounds concurrently and preserve their order', async ({ page, context }) => {
+    const date = new Date(Date.now() - 6 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    await context.addCookies([{
+        name: date.replaceAll('-', ''), value: `${Array(10).fill(true).join(',')}|10`, url,
+    }]);
+    await page.route('**/api/results/today', route => route.fulfill({ status: 404 }));
+    let release;
+    let allRequested;
+    const blocked = new Promise(resolve => { release = resolve; });
+    const requested = new Promise(resolve => { allRequested = resolve; });
+    let requests = 0;
+    await page.route('**/api/games/*/rounds/*', async route => {
+        const round = Number(new URL(route.request().url()).pathname.split('/').pop());
+        requests++;
+        if (requests === 10) allRequested();
+        await blocked;
+        await new Promise(resolve => setTimeout(resolve, (9 - round) * 5));
+        return route.fulfill({ json: { cards: [
+            { name: `first-${round}`, popularity: 80, img: `/first-${round}.png` },
+            { name: `second-${round}`, popularity: 20, img: `/second-${round}.png` },
+        ] } });
+    });
+    await page.goto(url);
+    await page.click('#start-daily');
+    await requested;
+    release();
+    await expect(page.locator('#result-breakdown .result-item')).toHaveCount(10);
+    for (let round = 0; round < 10; round++) {
+        await expect(page.locator('.result-item').nth(round).locator('.result-winner img'))
+            .toHaveAttribute('src', `/first-${round}.png`);
+    }
 });
 
 test('history shows daily points, gaps, modes and both special markers', async ({ page }) => {
