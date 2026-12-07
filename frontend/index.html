@@ -1,1638 +1,1734 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  
-  <!-- SEO Meta Tags -->
-  <meta name="description" content="A Magic: the Gathering daily game" />
-  <meta name="keywords" content="Magic the Gathering, MTG, card game, daily game, EDHRec, Commander, EDH, Asmoranomardicadaistinaculdacar, card popularity, Underworld Cookbook, Scrandle" />
-  <meta name="author" content="Asmrandle" />
-  <meta name="robots" content="index, follow" />
-  
-  <!-- Open Graph / Facebook -->
-  <meta property="og:type" content="website" />
-  <meta property="og:url" content="https://asmrandle.com/" />
-  <meta property="og:title" content="Asmrandle - A Magic: the Gathering Daily Game" />
-  <meta property="og:description" content="A Magic: the Gathering daily game" />
-  <meta property="og:image" content="https://asmrandle.com/favicons/web-app-manifest-512x512.png" />
-  <meta property="og:site_name" content="Asmrandle" />
-  
-  <!-- Twitter -->
-  <meta property="twitter:card" content="summary" />
-  <meta property="twitter:url" content="https://asmrandle.com/" />
-  <meta property="twitter:title" content="Asmrandle - A Magic: the Gathering Daily Game" />
-  <meta property="twitter:description" content="A Magic: the Gathering daily game" />
-  <meta property="twitter:image" content="https://asmrandle.com/favicons/web-app-manifest-512x512.png" />
-  
-  <!-- Favicons -->
-  <link rel="icon" type="image/x-icon" href="/favicons/favicon.ico" />
-  <link rel="icon" type="image/png" sizes="96x96" href="/favicons/favicon-96x96.png" />
-  <link rel="icon" type="image/svg+xml" href="/favicons/favicon.svg" />
-  <link rel="apple-touch-icon" sizes="180x180" href="/favicons/apple-touch-icon.png" />
-  <link rel="icon" type="image/png" sizes="192x192" href="/favicons/web-app-manifest-192x192.png" />
-  <link rel="icon" type="image/png" sizes="512x512" href="/favicons/web-app-manifest-512x512.png" />
-  <meta name="apple-mobile-web-app-title" content="Asmrandle" />
-  <link rel="manifest" href="/favicons/site.webmanifest" />
-  
-  <title>Asmrandle</title>
-  <style>
-    
-    body {
-      background: #111;
-      color: white;
-      font-family: Arial, sans-serif;
-      text-align: center;
-      /*min-height: 100vh; */
-      position: relative;
-      padding-bottom: 120px; /* Space for fixed footer on wide screens */
-    }
-    .scoreboard {
-      display: flex;
-      justify-content: center;
-      gap: 8px;
-      margin-top: 20px;
-    }
-    .dot {
-      width: 20px;
-      height: 20px;
-      border-radius: 50%;
-      background: #928b83;
-    }
-    .game-area {
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      gap: 40px;
-      margin-top: 40px;
-    }
-    .card {
-      position: relative;
-      cursor: pointer;
-    }
-    .card img {
-      width: 250px;
-      height: auto;
-      border-radius: 8px;
-      transition: transform 0.2s;
-    }
-    .overlay {
-      position: absolute;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 100%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: white;
-      font-size: 1.5em;
-      font-weight: bold;
-      border-radius: 8px;
-    }
-    .rules {
-      margin-top: 40px;
-      max-width: 600px;
-      margin-left: auto;
-      margin-right: auto;
-      text-align: center;
-    }
-    .edhrec-link {
-      color: #a097e4;
-    }
-    .edhrec-link:visited {
-      color: #c8359b;
-    }
-    .logo-container {
-      display: inline-block;
-      position: relative;
-    }
-    .main-logo{
-      display: block;
-      width: min(600px, 90vw);
-      margin-top: 20px;
-      margin-bottom: 15px;
-    }
-    .welcome-text {
-      position: absolute;
-      left: 77%;
-      bottom: 24%;
-      width: 35%;
-      color: #e7891c;
-      font-size: clamp(10px, 2.5vw, 16px);
-      font-weight: bold;
-      line-height: 1.1;
-      overflow-wrap: anywhere;
-      -webkit-text-stroke: 2px black;
-      paint-order: stroke fill;
-      transform: rotate(-45deg);
-      animation: welcome-breathe 3s ease-in-out infinite;
-    }
-    .logo-container.is-playing .welcome-text { display: none; }
-    @media (max-width: 360px) {
-      .welcome-text { left: 65%; }
-    }
-    @keyframes welcome-breathe {
-      0%, 100% { transform: rotate(-45deg) scale(0.96); text-shadow: 0 0 0 rgba(255, 230, 0, 0); }
-      50% { transform: rotate(-45deg) scale(1.08); text-shadow: 0 0 12px rgba(255, 230, 0, 0.9); }
-    }
-    @media (prefers-reduced-motion: reduce) {
-      .welcome-text { animation: none; }
-    }
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
-    #fast-mode-setting:not([hidden]) {
-      display: flex;
-      justify-content: flex-start;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 12px;
-      margin: 12px 12px 0;
-    }
-    .preview-date-label {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      font-size: 0.9em;
-    }
-    .fast-mode-label {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      cursor: pointer;
-      font-size: 0.9em;
-    }
-    .fast-mode-switch {
-      position: relative;
-      width: 42px;
-      height: 24px;
-    }
-    .fast-mode-switch input {
-      position: absolute;
-      width: 100%;
-      height: 100%;
-      margin: 0;
-      opacity: 0;
-      cursor: pointer;
-      z-index: 1;
-    }
-    .fast-mode-track {
-      display: block;
-      height: 100%;
-      border-radius: 12px;
-      background: #666;
-      transition: background-color 0.2s;
-    }
-    .fast-mode-track::after {
-      content: "";
-      position: absolute;
-      top: 3px;
-      left: 3px;
-      width: 18px;
-      height: 18px;
-      border-radius: 50%;
-      background: white;
-      transition: transform 0.2s;
-    }
-    .fast-mode-switch input:checked + .fast-mode-track {
-      background: #63a452;
-    }
-    .fast-mode-switch input:checked + .fast-mode-track::after {
-      transform: translateX(18px);
-    }
-    .fast-mode-switch input:focus-visible + .fast-mode-track {
-      outline: 2px solid white;
-      outline-offset: 3px;
-    }
-    
-    /* Logo size variants */
-    .logo-play {
-      width: min(350px, 100vw);
-      margin-top: 5px;
-      margin-bottom: 0px;
-    }
+    <!-- SEO Meta Tags -->
+    <meta name="description" content="A Magic: the Gathering daily game" />
+    <meta
+      name="keywords"
+      content="Magic the Gathering, MTG, card game, daily game, EDHRec, Commander, EDH, Asmoranomardicadaistinaculdacar, card popularity, Underworld Cookbook, Scrandle"
+    />
+    <meta name="author" content="Asmrandle" />
+    <meta name="robots" content="index, follow" />
 
-    button {
-      padding: 10px 20px;
-      font-size: 1.2em;
-      margin: 10px;
-      cursor: pointer;
-      border: none;
-      border-radius: 5px;
-      color: white;
-      transition: background-color 0.3s;
-    }
-    #start-daily {
-      background-color: #63a452;
-    }
-    #start-daily:hover {
-      background-color: #75c760;
-    }
-    #play-random {
-      background-color: #f4440a;
-    }
-    #play-random:hover {
-      background-color: #df743a;
-    }
-    #result {
-      display: none;
-      margin-top: 40px;
-    }
-    #copy-results {
-      background-color: #4400e2;
-    }
-    #copy-results:hover {
-      background-color: #3f0bc1;
-    }
-    #play-again {
-      background-color: #63a452;
-      color: black;
-    }
-    #play-again:hover {
-      background-color: #75c760;
-    }
-    #copy-toast {
-      position: fixed;
-      z-index: 10000;
-      top: 16px;
-      left: 50%;
-      padding: 10px 18px;
-      border-radius: 999px;
-      background: #63a452;
-      color: #111;
-      font-weight: bold;
-      white-space: nowrap;
-      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
-      opacity: 0;
-      visibility: hidden;
-      transform: translate(-50%, calc(-100% - 24px));
-      transition: transform 0.3s ease, opacity 0.3s ease, visibility 0s linear 0.3s;
-      pointer-events: none;
-    }
-    #copy-toast.visible {
-      opacity: 1;
-      visibility: visible;
-      transform: translate(-50%, 0);
-      transition-delay: 0s;
-    }
-    @media (prefers-reduced-motion: reduce) {
-      #copy-toast {
-        transition-duration: 0.01ms;
-      }
-    }
+    <!-- Open Graph / Facebook -->
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://asmrandle.com/" />
+    <meta property="og:title" content="Asmrandle - A Magic: the Gathering Daily Game" />
+    <meta property="og:description" content="A Magic: the Gathering daily game" />
+    <meta
+      property="og:image"
+      content="https://asmrandle.com/favicons/web-app-manifest-512x512.png"
+    />
+    <meta property="og:site_name" content="Asmrandle" />
 
-    .flavorOverlay {
-      position: absolute;
-      bottom: 0;
-      left: 0;
-      width: 100%;
-      background: rgba(0, 0, 0, 0.7);
-      color: white;
-      padding: 10px;
-      font-size: 0.9em;
-      border-bottom-left-radius: 8px;
-      border-bottom-right-radius: 8px;
-      box-sizing: border-box;
-      max-height: 40%;
-      overflow-y: auto;
-      font-style: italic;
-    }
-    
-    /* Responsive design for narrow screens */
-    @media (max-width: 550px) {
+    <!-- Twitter -->
+    <meta property="twitter:card" content="summary" />
+    <meta property="twitter:url" content="https://asmrandle.com/" />
+    <meta property="twitter:title" content="Asmrandle - A Magic: the Gathering Daily Game" />
+    <meta property="twitter:description" content="A Magic: the Gathering daily game" />
+    <meta
+      property="twitter:image"
+      content="https://asmrandle.com/favicons/web-app-manifest-512x512.png"
+    />
+
+    <!-- Favicons -->
+    <link rel="icon" type="image/x-icon" href="/favicons/favicon.ico" />
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicons/favicon-96x96.png" />
+    <link rel="icon" type="image/svg+xml" href="/favicons/favicon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/favicons/apple-touch-icon.png" />
+    <link
+      rel="icon"
+      type="image/png"
+      sizes="192x192"
+      href="/favicons/web-app-manifest-192x192.png"
+    />
+    <link
+      rel="icon"
+      type="image/png"
+      sizes="512x512"
+      href="/favicons/web-app-manifest-512x512.png"
+    />
+    <meta name="apple-mobile-web-app-title" content="Asmrandle" />
+    <link rel="manifest" href="/favicons/site.webmanifest" />
+
+    <title>Asmrandle</title>
+    <style>
       body {
-        padding-bottom: 0; /* Remove fixed footer spacing on narrow screens */
+        background: #111;
+        color: white;
+        font-family: Arial, sans-serif;
+        text-align: center;
+        /*min-height: 100vh; */
+        position: relative;
+        padding-bottom: 120px; /* Space for fixed footer on wide screens */
+      }
+      .scoreboard {
+        display: flex;
+        justify-content: center;
+        gap: 8px;
+        margin-top: 20px;
+      }
+      .dot {
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        background: #928b83;
       }
       .game-area {
-        flex-direction: column;
-        gap: 20px;
-        padding: 0 20px;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: 40px;
+        margin-top: 40px;
+      }
+      .card {
+        position: relative;
+        cursor: pointer;
       }
       .card img {
-        width: min(250px, calc(100vw - 40px));
-        max-width: 250px;
+        width: 250px;
+        height: auto;
+        border-radius: 8px;
+        transition: transform 0.2s;
       }
-      .footer {
-        position: static; /* Normal flow on narrow screens */
-        margin-top: 50px;
+      .overlay {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: white;
+        font-size: 1.5em;
+        font-weight: bold;
+        border-radius: 8px;
       }
-    }
+      .rules {
+        margin-top: 40px;
+        max-width: 600px;
+        margin-left: auto;
+        margin-right: auto;
+        text-align: center;
+      }
+      .edhrec-link {
+        color: #a097e4;
+      }
+      .edhrec-link:visited {
+        color: #c8359b;
+      }
+      .logo-container {
+        display: inline-block;
+        position: relative;
+      }
+      .main-logo {
+        display: block;
+        width: min(600px, 90vw);
+        margin-top: 20px;
+        margin-bottom: 15px;
+      }
+      .welcome-text {
+        position: absolute;
+        left: 77%;
+        bottom: 24%;
+        width: 35%;
+        color: #e7891c;
+        font-size: clamp(10px, 2.5vw, 16px);
+        font-weight: bold;
+        line-height: 1.1;
+        overflow-wrap: anywhere;
+        -webkit-text-stroke: 2px black;
+        paint-order: stroke fill;
+        transform: rotate(-45deg);
+        animation: welcome-breathe 3s ease-in-out infinite;
+      }
+      .logo-container.is-playing .welcome-text {
+        display: none;
+      }
+      @media (max-width: 360px) {
+        .welcome-text {
+          left: 65%;
+        }
+      }
+      @keyframes welcome-breathe {
+        0%,
+        100% {
+          transform: rotate(-45deg) scale(0.96);
+          text-shadow: 0 0 0 rgba(255, 230, 0, 0);
+        }
+        50% {
+          transform: rotate(-45deg) scale(1.08);
+          text-shadow: 0 0 12px rgba(255, 230, 0, 0.9);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .welcome-text {
+          animation: none;
+        }
+      }
 
-  /* Footer styles */
-    .footer {
-      margin-top: 50px;
-      padding: 20px;
-      color: #ccc;
-      font-size: 0.65em;
-      border-top: 1px solid #444;
-      max-width: 600px;
-      margin-left: auto;
-      margin-right: auto;
-      text-align: center;
-    }
+      #fast-mode-setting:not([hidden]) {
+        display: flex;
+        justify-content: flex-start;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin: 12px 12px 0;
+      }
+      .preview-date-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 0.9em;
+      }
+      .fast-mode-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        cursor: pointer;
+        font-size: 0.9em;
+      }
+      .fast-mode-switch {
+        position: relative;
+        width: 42px;
+        height: 24px;
+      }
+      .fast-mode-switch input {
+        position: absolute;
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        opacity: 0;
+        cursor: pointer;
+        z-index: 1;
+      }
+      .fast-mode-track {
+        display: block;
+        height: 100%;
+        border-radius: 12px;
+        background: #666;
+        transition: background-color 0.2s;
+      }
+      .fast-mode-track::after {
+        content: '';
+        position: absolute;
+        top: 3px;
+        left: 3px;
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background: white;
+        transition: transform 0.2s;
+      }
+      .fast-mode-switch input:checked + .fast-mode-track {
+        background: #63a452;
+      }
+      .fast-mode-switch input:checked + .fast-mode-track::after {
+        transform: translateX(18px);
+      }
+      .fast-mode-switch input:focus-visible + .fast-mode-track {
+        outline: 2px solid white;
+        outline-offset: 3px;
+      }
 
-    /* Footer positioning for medium screens */
-    @media (min-width: 551px) and (max-width: 1279px) {
-      .footer {
+      /* Logo size variants */
+      .logo-play {
+        width: min(350px, 100vw);
+        margin-top: 5px;
+        margin-bottom: 0px;
+      }
+
+      button {
+        padding: 10px 20px;
+        font-size: 1.2em;
+        margin: 10px;
+        cursor: pointer;
+        border: none;
+        border-radius: 5px;
+        color: white;
+        transition: background-color 0.3s;
+      }
+      #start-daily {
+        background-color: #63a452;
+      }
+      #start-daily:hover {
+        background-color: #75c760;
+      }
+      #play-random {
+        background-color: #f4440a;
+      }
+      #play-random:hover {
+        background-color: #df743a;
+      }
+      #result {
+        display: none;
+        margin-top: 40px;
+      }
+      #copy-results {
+        background-color: #4400e2;
+      }
+      #copy-results:hover {
+        background-color: #3f0bc1;
+      }
+      #play-again {
+        background-color: #63a452;
+        color: black;
+      }
+      #play-again:hover {
+        background-color: #75c760;
+      }
+      #copy-toast {
         position: fixed;
+        z-index: 10000;
+        top: 16px;
+        left: 50%;
+        padding: 10px 18px;
+        border-radius: 999px;
+        background: #63a452;
+        color: #111;
+        font-weight: bold;
+        white-space: nowrap;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+        opacity: 0;
+        visibility: hidden;
+        transform: translate(-50%, calc(-100% - 24px));
+        transition:
+          transform 0.3s ease,
+          opacity 0.3s ease,
+          visibility 0s linear 0.3s;
+        pointer-events: none;
+      }
+      #copy-toast.visible {
+        opacity: 1;
+        visibility: visible;
+        transform: translate(-50%, 0);
+        transition-delay: 0s;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #copy-toast {
+          transition-duration: 0.01ms;
+        }
+      }
+
+      .flavorOverlay {
+        position: absolute;
         bottom: 0;
         left: 0;
-        right: 0;
-        margin-top: 0;
-        background: #111;
-        border-top: 1px solid #444;
-        max-width: 100%;
-        z-index: 1000;
+        width: 100%;
+        background: rgba(0, 0, 0, 0.7);
+        color: white;
+        padding: 10px;
+        font-size: 0.9em;
+        border-bottom-left-radius: 8px;
+        border-bottom-right-radius: 8px;
+        box-sizing: border-box;
+        max-height: 40%;
+        overflow-y: auto;
+        font-style: italic;
       }
-    }
-    
-    /* Footer positioning for wide screens */
-    @media (min-width: 1280px) {
+
+      /* Responsive design for narrow screens */
+      @media (max-width: 550px) {
+        body {
+          padding-bottom: 0; /* Remove fixed footer spacing on narrow screens */
+        }
+        .game-area {
+          flex-direction: column;
+          gap: 20px;
+          padding: 0 20px;
+        }
+        .card img {
+          width: min(250px, calc(100vw - 40px));
+          max-width: 250px;
+        }
+        .footer {
+          position: static; /* Normal flow on narrow screens */
+          margin-top: 50px;
+        }
+      }
+
+      /* Footer styles */
       .footer {
-        position: fixed;
-        bottom: 0;
-        left: 50%;
-        transform: translateX(-50%);
-        margin-top: 0;
-        background: #111;
+        margin-top: 50px;
+        padding: 20px;
+        color: #ccc;
+        font-size: 0.65em;
         border-top: 1px solid #444;
+        max-width: 600px;
+        margin-left: auto;
+        margin-right: auto;
+        text-align: center;
+      }
+
+      /* Footer positioning for medium screens */
+      @media (min-width: 551px) and (max-width: 1279px) {
+        .footer {
+          position: fixed;
+          bottom: 0;
+          left: 0;
+          right: 0;
+          margin-top: 0;
+          background: #111;
+          border-top: 1px solid #444;
+          max-width: 100%;
+          z-index: 1000;
+        }
+      }
+
+      /* Footer positioning for wide screens */
+      @media (min-width: 1280px) {
+        .footer {
+          position: fixed;
+          bottom: 0;
+          left: 50%;
+          transform: translateX(-50%);
+          margin-top: 0;
+          background: #111;
+          border-top: 1px solid #444;
+          max-width: 800px;
+          z-index: 1000;
+        }
+      }
+      .footer a {
+        color: #ccc;
+        text-decoration: none;
+        margin-right: 10px;
+      }
+      .footer a img {
+        width: 24px;
+        height: 24px;
+        vertical-align: middle;
+      }
+      .footer p {
+        margin-top: 10px;
+        line-height: 1.4;
+      }
+
+      /* Result breakdown styles */
+      #result-breakdown {
+        margin-top: 30px;
         max-width: 800px;
-        z-index: 1000;
+        margin-left: auto;
+        margin-right: auto;
       }
-    }
-    .footer a {
-      color: #ccc;
-      text-decoration: none;
-      margin-right: 10px;
-    }
-    .footer a img {
-      width: 24px;
-      height: 24px;
-      vertical-align: middle;
-    }
-    .footer p {
-      margin-top: 10px;
-      line-height: 1.4;
-    }
 
-  /* Result breakdown styles */
-    #result-breakdown {
-      margin-top: 30px;
-      max-width: 800px;
-      margin-left: auto;
-      margin-right: auto;
-    }
-
-    .result-item {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: center;
-      align-items: center;
-      gap: 32px;
-      margin-bottom: 30px;
-      padding: 20px;
-      border-radius: 12px;
-    }
-
-    .result-item-winner {
-      background: rgba(45, 102, 32, 0.25);
-    }
-
-    .result-item-loser {
-      background: rgba(207, 45, 41, 0.25);
-    }
-    .result-card {
-      position: relative;
-    }
-
-    .result-card img {
-      width: 200px;
-      height: auto;
-      border-radius: 8px;
-      display: block;
-    }
-
-    .result-winner img {
-      border: 3px solid #75c760;
-    }
-
-    .result-loser img {
-      border: 3px solid #b91a14;
-    }
-
-    .result-popularity-overlay {
-      position: absolute;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 100%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 1em;
-      font-weight: bold;
-      border-radius: 8px;
-      text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
-    }
-
-    .result-winner .result-popularity-overlay {
-      background: rgba(65, 167, 42, 0.25);
-      color: #ffffff;
-    }
-
-    .result-loser .result-popularity-overlay {
-      background: rgba(207, 45, 41, 0.25);
-      color: #ffffff;
-    }
-
-    .result-pair-number {
-      position: absolute;
-      top: 8px;
-      left: 8px;
-      background: rgba(0, 0, 0, 0.7);
-      color: white;
-      padding: 4px 8px;
-      border-radius: 4px;
-      font-size: 0.9em;
-      font-weight: bold;
-      opacity: 0.8;
-      z-index: 10;
-    }
-
-    .question-correct-pct {
-      text-align: center;
-      font-size: 0.85em;
-      color: #ffffff;
-      margin: 8px 0 0;
-      font-style: italic;
-      font-weight: 600;
-      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
-      background: rgba(0, 0, 0, 0.35);
-      border-radius: 8px;
-      padding: 8px 10px;
-      flex: 0 0 100%;
-    }
-
-    /* Responsive design for result breakdown */
-    @media (max-width: 550px) {
       .result-item {
-        flex-direction: column;
-        gap: 20px;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        align-items: center;
+        gap: 32px;
+        margin-bottom: 30px;
+        padding: 20px;
+        border-radius: 12px;
       }
+
+      .result-item-winner {
+        background: rgba(45, 102, 32, 0.25);
+      }
+
+      .result-item-loser {
+        background: rgba(207, 45, 41, 0.25);
+      }
+      .result-card {
+        position: relative;
+      }
+
       .result-card img {
-        width: min(200px, calc(100vw - 80px));
+        width: 200px;
+        height: auto;
+        border-radius: 8px;
+        display: block;
       }
-    }
 
-    /* Community results styles with sliding animation */
-    #community-results {
-      display: none;
-      margin: 30px auto;
-      max-width: 600px;
-      background: rgba(255, 255, 255, 0.1);
-      border-radius: 12px;
-      overflow: hidden;
-    }
+      .result-winner img {
+        border: 3px solid #75c760;
+      }
 
-    .community-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 15px;
-      cursor: pointer;
-      transition: background-color 0.3s ease;
-      user-select: none;
-    }
+      .result-loser img {
+        border: 3px solid #b91a14;
+      }
 
-    .community-header:hover {
-      background: rgba(255, 255, 255, 0.05);
-    }
+      .result-popularity-overlay {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1em;
+        font-weight: bold;
+        border-radius: 8px;
+        text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
+      }
 
-    .community-header h4 {
-      margin: 0;
-      color: #ffffff;
-      font-size: 1.3em;
-    }
+      .result-winner .result-popularity-overlay {
+        background: rgba(65, 167, 42, 0.25);
+        color: #ffffff;
+      }
 
-    .toggle-arrow {
-      font-size: 1.2em;
-      transition: transform 0.3s ease;
-      color: #cccccc;
-    }
+      .result-loser .result-popularity-overlay {
+        background: rgba(207, 45, 41, 0.25);
+        color: #ffffff;
+      }
 
-    .toggle-arrow.expanded {
-      transform: rotate(90deg);
-    }
+      .result-pair-number {
+        position: absolute;
+        top: 8px;
+        left: 8px;
+        background: rgba(0, 0, 0, 0.7);
+        color: white;
+        padding: 4px 8px;
+        border-radius: 4px;
+        font-size: 0.9em;
+        font-weight: bold;
+        opacity: 0.8;
+        z-index: 10;
+      }
 
-    .community-content {
-      max-height: 0;
-      overflow: hidden;
-      transition: max-height 0.4s ease-out;
-      padding: 0 15px;
-    }
+      .question-correct-pct {
+        text-align: center;
+        font-size: 0.85em;
+        color: #ffffff;
+        margin: 8px 0 0;
+        font-style: italic;
+        font-weight: 600;
+        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+        background: rgba(0, 0, 0, 0.35);
+        border-radius: 8px;
+        padding: 8px 10px;
+        flex: 0 0 100%;
+      }
 
-    .community-content.expanded {
-      max-height: 500px;
-      padding: 0 15px 15px;
-    }
+      /* Responsive design for result breakdown */
+      @media (max-width: 550px) {
+        .result-item {
+          flex-direction: column;
+          gap: 20px;
+        }
+        .result-card img {
+          width: min(200px, calc(100vw - 80px));
+        }
+      }
 
-
-
-    .bar-graph {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      margin: 15px 0;
-    }
-
-    .bar-item {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-    }
-
-    .bar-label {
-      min-width: 20px;
-      font-size: 0.9em;
-      color: #cccccc;
-      text-align: right;
-    }
-
-    .bar-container {
-      flex-grow: 1;
-      height: 25px;
-      background: rgba(255, 255, 255, 0.1);
-      border-radius: 4px;
-      position: relative;
-      overflow: hidden;
-    }
-
-    .bar-fill {
-      height: 100%;
-      background: linear-gradient(90deg, #62a451, #7cc46d);
-      border-radius: 4px;
-      transition: width 0.8s ease-in-out;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      min-width: 0;
-      position: relative;
-    }
-
-    .bar-fill-hard {
-      position: absolute;
-      right: 0;
-      top: 0;
-      height: 100%;
-      background: linear-gradient(90deg, #9f3051, #c42757);
-      border-top-right-radius: 4px;
-      border-bottom-right-radius: 4px;
-      transition: width 0.8s ease-in-out;
-    }
-
-    .bar-fill-user {
-      background: linear-gradient(90deg, #4c8ea8, #4f82a8);
-    }
-
-    .bar-fill-hard-user {
-      background: linear-gradient(90deg, #4c8ea8, #4f82a8);
-    }
-
-    .bar-fill-first10 {
-      background: linear-gradient(90deg, #ffb02f, #fec557);
-    }
-
-    .bar-fill-hard-first10 {
-      background: linear-gradient(90deg, #e18726, #ce7d24);
-    }
-
-    .bar-count {
-      color: white;
-      font-weight: bold;
-      font-size: 0.8em;
-      text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
-      position: relative;
-      z-index: 1;
-    }
-
-    .total-players {
-      margin-top: 15px;
-      padding-top: 15px;
-      border-top: 1px solid rgba(255, 255, 255, 0.2);
-      font-size: 0.9em;
-      color: #cccccc;
-    }
-
-    .mode-legend {
-      display: flex;
-      justify-content: center;
-      gap: 20px;
-      margin: 10px 0;
-      font-size: 0.8em;
-      color: #cccccc;
-    }
-
-    .legend-item {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-
-    .legend-color {
-      width: 16px;
-      height: 16px;
-      border-radius: 2px;
-    }
-
-    .legend-normal {
-      background: linear-gradient(90deg, #62a451, #b1e0a8);
-    }
-
-    .legend-hard {
-      background: linear-gradient(90deg, #9f3051, #c42757);
-    }
-
-    .legend-user {
-      background: linear-gradient(90deg, #4c8ea8, #4f82a8);
-    }
-
-    @media (max-width: 550px) {
+      /* Community results styles with sliding animation */
       #community-results {
-        margin: 20px 10px;
+        display: none;
+        margin: 30px auto;
+        max-width: 600px;
+        background: rgba(255, 255, 255, 0.1);
+        border-radius: 12px;
+        overflow: hidden;
       }
-      
+
       .community-header {
-        padding: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 15px;
+        cursor: pointer;
+        transition: background-color 0.3s ease;
+        user-select: none;
       }
-      
+
+      .community-header:hover {
+        background: rgba(255, 255, 255, 0.05);
+      }
+
       .community-header h4 {
-        font-size: 1.1em;
+        margin: 0;
+        color: #ffffff;
+        font-size: 1.3em;
       }
-      
+
+      .toggle-arrow {
+        font-size: 1.2em;
+        transition: transform 0.3s ease;
+        color: #cccccc;
+      }
+
+      .toggle-arrow.expanded {
+        transform: rotate(90deg);
+      }
+
+      .community-content {
+        max-height: 0;
+        overflow: hidden;
+        transition: max-height 0.4s ease-out;
+        padding: 0 15px;
+      }
+
       .community-content.expanded {
-        padding: 0 12px 12px;
+        max-height: 500px;
+        padding: 0 15px 15px;
       }
-      .bar-label {
-        font-size: 0.8em;
-        min-width: 18px;
-      }
-      .bar-container {
-        height: 22px;
-        /* Fix Android Chrome rendering issues */
-        -webkit-transform: translateZ(0);
-        transform: translateZ(0);
-      }
-      .bar-fill {
-        /* Improve Android Chrome animation performance */
-        -webkit-transform: translateZ(0);
-        transform: translateZ(0);
-        will-change: width;
-      }
-      .bar-count {
-        font-size: 0.7em;
-        /* Improve text rendering on Android */
-        -webkit-font-smoothing: antialiased;
-        -moz-osx-font-smoothing: grayscale;
-      }
+
       .bar-graph {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        margin: 15px 0;
+      }
+
+      .bar-item {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+
+      .bar-label {
+        min-width: 20px;
+        font-size: 0.9em;
+        color: #cccccc;
+        text-align: right;
+      }
+
+      .bar-container {
+        flex-grow: 1;
+        height: 25px;
+        background: rgba(255, 255, 255, 0.1);
+        border-radius: 4px;
+        position: relative;
+        overflow: hidden;
+      }
+
+      .bar-fill {
+        height: 100%;
+        background: linear-gradient(90deg, #62a451, #7cc46d);
+        border-radius: 4px;
+        transition: width 0.8s ease-in-out;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 0;
+        position: relative;
+      }
+
+      .bar-fill-hard {
+        position: absolute;
+        right: 0;
+        top: 0;
+        height: 100%;
+        background: linear-gradient(90deg, #9f3051, #c42757);
+        border-top-right-radius: 4px;
+        border-bottom-right-radius: 4px;
+        transition: width 0.8s ease-in-out;
+      }
+
+      .bar-fill-user {
+        background: linear-gradient(90deg, #4c8ea8, #4f82a8);
+      }
+
+      .bar-fill-hard-user {
+        background: linear-gradient(90deg, #4c8ea8, #4f82a8);
+      }
+
+      .bar-fill-first10 {
+        background: linear-gradient(90deg, #ffb02f, #fec557);
+      }
+
+      .bar-fill-hard-first10 {
+        background: linear-gradient(90deg, #e18726, #ce7d24);
+      }
+
+      .bar-count {
+        color: white;
+        font-weight: bold;
+        font-size: 0.8em;
+        text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
+        position: relative;
+        z-index: 1;
+      }
+
+      .total-players {
+        margin-top: 15px;
+        padding-top: 15px;
+        border-top: 1px solid rgba(255, 255, 255, 0.2);
+        font-size: 0.9em;
+        color: #cccccc;
+      }
+
+      .mode-legend {
+        display: flex;
+        justify-content: center;
+        gap: 20px;
+        margin: 10px 0;
+        font-size: 0.8em;
+        color: #cccccc;
+      }
+
+      .legend-item {
+        display: flex;
+        align-items: center;
         gap: 6px;
       }
-    }
-  </style>
-  
-  <!-- Structured Data for SEO -->
-  <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@type": "WebApplication",
-    "name": "Asmrandle",
-    "description": "A Magic: the Gathering daily game",
-    "url": "https://asmrandle.com",
-    "applicationCategory": "Game",
-    "operatingSystem": "Web Browser",
-    "offers": {
-      "@type": "Offer",
-      "price": "0",
-      "priceCurrency": "USD"
-    },
-    "author": {
-      "@type": "Organization",
-      "name": "Asmrandle"
-    },
-    "keywords": "Magic the Gathering, MTG, card game, daily game, EDHRec, Commander, EDH, Asmoranomardicadaistinaculdacar, card popularity, Underworld Cookbook, Scrandle",
-    "genre": "Card Game",
-    "inLanguage": "en-US"
-  }
-  </script>
-</head>
-<body>
-  <div id="copy-toast" role="status" aria-live="polite" aria-atomic="true"></div>
-  <div id="fast-mode-setting" hidden>
-    <label class="fast-mode-label">
-      Fast Mode (development)
-      <span class="fast-mode-switch">
-        <input type="checkbox" id="fast-mode" role="switch" />
-        <span class="fast-mode-track" aria-hidden="true"></span>
-      </span>
-    </label>
-    <label class="preview-date-label">
-      Preview daily run
-      <input type="date" id="preview-date" />
-    </label>
-    <span id="preview-date-error" role="alert"></span>
-  </div>
-  <div class="logo-container" id="logo-container">
-    <img src="images/Logo-Splash.png" alt="Asmrandle" class="main-logo logo-full" id="main-logo">
-    <span class="welcome-text" id="welcome-text"></span>
-  </div>
-  <div class="main-menu" id="main-menu">
-    <div>
-      <button id="start-daily" onClick="loadCards('daily')">Play Daily</button>
-      <button id="play-random" onClick="loadCards()">Practice</button>
+
+      .legend-color {
+        width: 16px;
+        height: 16px;
+        border-radius: 2px;
+      }
+
+      .legend-normal {
+        background: linear-gradient(90deg, #62a451, #b1e0a8);
+      }
+
+      .legend-hard {
+        background: linear-gradient(90deg, #9f3051, #c42757);
+      }
+
+      .legend-user {
+        background: linear-gradient(90deg, #4c8ea8, #4f82a8);
+      }
+
+      @media (max-width: 550px) {
+        #community-results {
+          margin: 20px 10px;
+        }
+
+        .community-header {
+          padding: 12px;
+        }
+
+        .community-header h4 {
+          font-size: 1.1em;
+        }
+
+        .community-content.expanded {
+          padding: 0 12px 12px;
+        }
+        .bar-label {
+          font-size: 0.8em;
+          min-width: 18px;
+        }
+        .bar-container {
+          height: 22px;
+          /* Fix Android Chrome rendering issues */
+          -webkit-transform: translateZ(0);
+          transform: translateZ(0);
+        }
+        .bar-fill {
+          /* Improve Android Chrome animation performance */
+          -webkit-transform: translateZ(0);
+          transform: translateZ(0);
+          will-change: width;
+        }
+        .bar-count {
+          font-size: 0.7em;
+          /* Improve text rendering on Android */
+          -webkit-font-smoothing: antialiased;
+          -moz-osx-font-smoothing: grayscale;
+        }
+        .bar-graph {
+          gap: 6px;
+        }
+      }
+    </style>
+
+    <!-- Structured Data for SEO -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Asmrandle",
+        "description": "A Magic: the Gathering daily game",
+        "url": "https://asmrandle.com",
+        "applicationCategory": "Game",
+        "operatingSystem": "Web Browser",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "author": {
+          "@type": "Organization",
+          "name": "Asmrandle"
+        },
+        "keywords": "Magic the Gathering, MTG, card game, daily game, EDHRec, Commander, EDH, Asmoranomardicadaistinaculdacar, card popularity, Underworld Cookbook, Scrandle",
+        "genre": "Card Game",
+        "inLanguage": "en-US"
+      }
+    </script>
+  </head>
+  <body>
+    <div id="copy-toast" role="status" aria-live="polite" aria-atomic="true"></div>
+    <div id="fast-mode-setting" hidden>
+      <label class="fast-mode-label">
+        Fast Mode (development)
+        <span class="fast-mode-switch">
+          <input type="checkbox" id="fast-mode" role="switch" />
+          <span class="fast-mode-track" aria-hidden="true"></span>
+        </span>
+      </label>
+      <label class="preview-date-label">
+        Preview daily run
+        <input type="date" id="preview-date" />
+      </label>
+      <span id="preview-date-error" role="alert"></span>
     </div>
-    <div>
-      <input type="checkbox" id="hard-mode" />
-      <label for="hard-mode">Hard Mode</label>
+    <div class="logo-container" id="logo-container">
+      <img
+        src="images/Logo-Splash.png"
+        alt="Asmrandle"
+        class="main-logo logo-full"
+        id="main-logo"
+      />
+      <span class="welcome-text" id="welcome-text"></span>
     </div>
-    <p id="game-error" role="alert"></p>
-  </div>
-  <div class="scoreboard" id="scoreboard"></div>
-  <div class="game-area" id="game"></div>
-  <div id="result">
-    <h2 id="result-text"></h2>
-    <h3 id="time-to-next-daily"></h3>
-    <button id="copy-results" onClick="copyToKeyboard()">Copy Results</button>
-    <button id="play-again" onClick="location.reload()">Play Again</button>
-    <p id="copy-error" role="alert"></p>
-    <div id="community-results"></div>
-    <div id="result-breakdown"></div>
-  </div>
-  <div class="rules" id="rules">
-    <h3>How to Play</h3>
-    <p>Click on the card you believe appears in a higher percentage of decks on <a href="https://edhrec.com" class="edhrec-link" rel="noopener noreferrer" target="_blank">EDHRec</a>. 
-      This percentage represents how often a card is included in decks where it's eligible to be played — calculated by dividing the number of decks that include the card by the total number of decks it could appear in.</p>
-  </div>
-  <div class="footer">
-    <!--LinkedIn-->
-    <a href="https://www.linkedin.com/in/julienplegault/" target="_blank" rel="noopener noreferrer" id="linkedin-link"><img src="images/InBug-White.png" alt="LinkedIn" /></a>
-    <!--GitHub-->
-    <a href="https://github.com/julienlegault/Asmrandle" target="_blank" rel="noopener noreferrer" id="github-link"><img src="images/Github-Mark-White.png" alt="GitHub" /></a>
-    <p>Portions of Asmrandle are unofficial Fan Content permitted under the Wizards of the Coast Fan Content Policy. The literal and graphical information presented on this site about Magic: The Gathering, including card images and mana symbols, is copyright Wizards of the Coast, LLC. Asmrandle is not produced by or endorsed by Wizards of the Coast.</p>
-  </div>
+    <div class="main-menu" id="main-menu">
+      <div>
+        <button id="start-daily" onClick="loadCards('daily')">Play Daily</button>
+        <button id="play-random" onClick="loadCards()">Practice</button>
+      </div>
+      <div>
+        <input type="checkbox" id="hard-mode" />
+        <label for="hard-mode">Hard Mode</label>
+      </div>
+      <p id="game-error" role="alert"></p>
+    </div>
+    <div class="scoreboard" id="scoreboard"></div>
+    <div class="game-area" id="game"></div>
+    <div id="result">
+      <h2 id="result-text"></h2>
+      <h3 id="time-to-next-daily"></h3>
+      <button id="copy-results" onClick="copyToKeyboard()">Copy Results</button>
+      <button id="play-again" onClick="location.reload()">Play Again</button>
+      <p id="copy-error" role="alert"></p>
+      <div id="community-results"></div>
+      <div id="result-breakdown"></div>
+    </div>
+    <div class="rules" id="rules">
+      <h3>How to Play</h3>
+      <p>
+        Click on the card you believe appears in a higher percentage of decks on
+        <a href="https://edhrec.com" class="edhrec-link" rel="noopener noreferrer" target="_blank"
+          >EDHRec</a
+        >. This percentage represents how often a card is included in decks where it's eligible to
+        be played — calculated by dividing the number of decks that include the card by the total
+        number of decks it could appear in.
+      </p>
+    </div>
+    <div class="footer">
+      <!--LinkedIn-->
+      <a
+        href="https://www.linkedin.com/in/julienplegault/"
+        target="_blank"
+        rel="noopener noreferrer"
+        id="linkedin-link"
+        ><img src="images/InBug-White.png" alt="LinkedIn"
+      /></a>
+      <!--GitHub-->
+      <a
+        href="https://github.com/julienlegault/Asmrandle"
+        target="_blank"
+        rel="noopener noreferrer"
+        id="github-link"
+        ><img src="images/Github-Mark-White.png" alt="GitHub"
+      /></a>
+      <p>
+        Portions of Asmrandle are unofficial Fan Content permitted under the Wizards of the Coast
+        Fan Content Policy. The literal and graphical information presented on this site about
+        Magic: The Gathering, including card images and mana symbols, is copyright Wizards of the
+        Coast, LLC. Asmrandle is not produced by or endorsed by Wizards of the Coast.
+      </p>
+    </div>
 
-  <script>
+    <script>
+      const mainMenu = document.getElementById('main-menu');
+      const scoreboard = document.getElementById('scoreboard');
+      const gameArea = document.getElementById('game');
+      const result = document.getElementById('result');
+      const resultText = document.getElementById('result-text');
+      const timeToNextDaily = document.getElementById('time-to-next-daily');
+      const copyResultsBtn = document.getElementById('copy-results');
+      const copyToast = document.getElementById('copy-toast');
+      const rules = document.getElementById('rules');
 
-    const mainMenu = document.getElementById("main-menu");
-    const scoreboard = document.getElementById("scoreboard");
-    const gameArea = document.getElementById("game");
-    const result = document.getElementById("result");
-    const resultText = document.getElementById("result-text");
-    const timeToNextDaily = document.getElementById("time-to-next-daily");
-    const copyResultsBtn = document.getElementById("copy-results");
-    const copyToast = document.getElementById("copy-toast");
-    const rules = document.getElementById("rules");
-
-    let cardData = [];
-    let currentPair = 0;
-    let correctCount = 0;
-    let gameType = 0; // 0 = practice, 1 = daily
-    let resultToCopy = "";
-    let hardMode = false;
-    let resultArray = [];
-    let communityDataPromise = null;
-    let firstTen = false;
-    let gameId = null;
-    let fastModeAvailable = false;
-    let previewDate = null;
-    let currentWelcomeText = '';
-    let welcomeRequest = 0;
-    let submissionId = null;
-    let gameStartedAt = null;
-    let gameStartTime = null;
-    let gameDurationMs = null;
-    let perfectScoreEmojis = null;
-    let copyToastTimeout = null;
-    let logoVariant = 'standard';
-    const logos = {
-      standard: { splash: '/images/Logo-Splash.png', play: '/images/Logo-Play.png' },
-      pride: { splash: '/images/Logo-Splash-Pride.png', play: '/images/Logo-Play-Pride.png' }
-    };
-    const gameError = document.getElementById("game-error");
-
-    function getDeviceId() {
-      try {
-        let id = localStorage.getItem('deviceId');
-        if (!id) {
-          id = crypto.randomUUID();
-          localStorage.setItem('deviceId', id);
-        }
-        return id;
-      } catch {
-        return null;
-      }
-    }
-
-    async function api(path, options = {}) {
-      const deviceId = getDeviceId();
-      const response = await fetch(`/api${path}`, {
-        ...options,
-        headers: { "Content-Type": "application/json", ...(deviceId && { "X-Device-ID": deviceId }), ...options.headers }
-      });
-      if (!response.ok) {
-        const error = new Error(`Request failed (${response.status}): ${path}`);
-        error.status = response.status;
-        throw error;
-      }
-      return response.json();
-    }
-
-    function setLogo(variant) {
-      if (!Object.hasOwn(logos, variant)) throw new Error(`Unknown logo: ${variant}`);
-      logoVariant = variant;
-      const logo = document.getElementById('main-logo');
-      logo.src = logos[variant][logo.classList.contains('logo-play') ? 'play' : 'splash'];
-    }
-
-    async function updatePreviewWelcome() {
-      const date = document.getElementById('preview-date').value;
-      const request = ++welcomeRequest;
-      const text = document.getElementById('welcome-text');
-      const errorMessage = document.getElementById('preview-date-error');
-      errorMessage.textContent = '';
-      text.textContent = date ? '' : currentWelcomeText;
-      if (!date) return;
-      try {
-        const config = await api(`/preview/welcome?date=${encodeURIComponent(date)}`, { cache: 'no-store' });
-        if (request === welcomeRequest) text.textContent = config.welcomeText ?? '';
-      } catch (error) {
-        if (request === welcomeRequest) {
-          console.error(error);
-          errorMessage.textContent = 'Could not load the preview welcome text.';
-        }
-      }
-    }
-
-    document.getElementById('preview-date').addEventListener('change', updatePreviewWelcome);
-
-    function refreshConfig() {
-      return api('/config', { cache: 'no-store' }).then(config => {
-        fastModeAvailable = config.fastModeAvailable;
-        document.getElementById("fast-mode-setting").hidden = !fastModeAvailable;
-        setLogo(config.logo);
-        currentWelcomeText = config.welcomeText ?? '';
-        if (!document.getElementById('preview-date').value) {
-          document.getElementById('welcome-text').textContent = currentWelcomeText;
-        }
-      }).catch(error => {
-        console.error(error);
-        gameError.textContent = "Could not load site settings.";
-      });
-    }
-
-    const configPromise = refreshConfig();
-
-    // Use a UTC date offset by 6 hours so the daily challenge resets at 6:00 UTC,
-    // matching when the play counters are reset.
-    const now = new Date();
-    const adjustedNow = new Date(now.getTime() - 6 * 60 * 60 * 1000);
-    const yyyy = adjustedNow.getUTCFullYear().toString();
-    const mm = String(adjustedNow.getUTCMonth() + 1).padStart(2, '0');
-    const dd = String(adjustedNow.getUTCDate()).padStart(2, '0');
-    const dateStr = `${yyyy}-${mm}-${dd}`;
-    const dateStrSanatized = `${yyyy}${mm}${dd}`;
-    const juneFirstPerfectScorePattern = "🟧🟨🟩🟦🟪🟪🟦🟩🟨🟧";
-
-    // Logo switching functions
-    function switchToPlayLogo() {
-      const logo = document.getElementById('main-logo');
-      logo.className = 'main-logo logo-play';
-      setLogo(logoVariant);
-    }
-
-    function getResultEmojiString() {
-      if (resultArray.length === 10 && resultArray.every(Boolean)) {
-        if (gameType === 1 && perfectScoreEmojis) return perfectScoreEmojis;
-        if (mm === '06' && dd === '01') return juneFirstPerfectScorePattern;
-      }
-      return resultArray.map(isCorrect => isCorrect ? "🟩" : "🟥").join("");
-    }
-
-    // Cookie utility functions
-    function setCookie(name, value, days) {
-      let expires = "";
-      if (days) {
-        const date = new Date();
-        date.setTime(date.getTime() + (days * 24 * 60 * 60 * 1000));
-        expires = "; expires=" + date.toUTCString();
-      }
-      document.cookie = name + "=" + (value || "") + expires + "; path=/; SameSite=Lax";
-    }
-
-    function getCookie(name) {
-      const nameEQ = name + "=";
-      const ca = document.cookie.split(';');
-      for (let i = 0; i < ca.length; i++) {
-        let c = ca[i];
-        while (c.charAt(0) === ' ') c = c.substring(1, c.length);
-        if (c.indexOf(nameEQ) === 0) return c.substring(nameEQ.length, c.length);
-      }
-      return null;
-    }
-
-    function getDigitLength(card, card2) {
-      let found = false;
-      let length = 3;
-      while (!found && length <= 6) {
-        const factor = Math.pow(10, length);
-        const pop1 = Math.floor(card.popularity * factor);
-        const pop2 = Math.floor(card2.popularity * factor);
-        if (pop1 !== pop2 && pop1 !== 0) {
-          found = true;
-        } else {
-          length++;
-        }
-      }
-      return length;
-    }
-
-    function floorToDigits(num, digits) {
-       const factor = Math.max(10 ** digits, 10);
-       return Math.floor(num * factor) / factor;
-    }
-    
-    function getTimeToNextDaily() {
-      const now = new Date();
-      // Next reset is at 6:00 UTC, matching when the play counters are reset
-      const nextDaily = new Date();
-      nextDaily.setUTCHours(6, 0, 0, 0);
-      if (nextDaily <= now) {
-        nextDaily.setUTCDate(nextDaily.getUTCDate() + 1);
-      }
-      const diffMs = nextDaily - now;
-      const hours = Math.floor(diffMs / (1000 * 60 * 60));
-      const minutes = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60));
-      const seconds = Math.floor((diffMs % (1000 * 60)) / 1000);
-      return {
-        formatted: `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`,
-        milliseconds: diffMs
+      let cardData = [];
+      let currentPair = 0;
+      let correctCount = 0;
+      let gameType = 0; // 0 = practice, 1 = daily
+      let resultToCopy = '';
+      let hardMode = false;
+      let resultArray = [];
+      let communityDataPromise = null;
+      let firstTen = false;
+      let gameId = null;
+      let fastModeAvailable = false;
+      let previewDate = null;
+      let currentWelcomeText = '';
+      let welcomeRequest = 0;
+      let submissionId = null;
+      let gameStartedAt = null;
+      let gameStartTime = null;
+      let gameDurationMs = null;
+      let perfectScoreEmojis = null;
+      let copyToastTimeout = null;
+      let logoVariant = 'standard';
+      const logos = {
+        standard: { splash: '/images/Logo-Splash.png', play: '/images/Logo-Play.png' },
+        pride: { splash: '/images/Logo-Splash-Pride.png', play: '/images/Logo-Play-Pride.png' },
       };
-    }
+      const gameError = document.getElementById('game-error');
 
-    function refreshLogoAtRollover() {
-      setTimeout(() => {
-        refreshConfig();
-        refreshLogoAtRollover();
-      }, getTimeToNextDaily().milliseconds + 100);
-    }
-    refreshLogoAtRollover();
-
-    function updateCountdown() {
-      if (timeToNextDaily) {
-        const timeData = getTimeToNextDaily();
-        timeToNextDaily.textContent = `Time to next daily: ${timeData.formatted}`;
-        
-        // Stop countdown if less than 1 second remaining
-        if (timeData.milliseconds <= 1000) {
-          stopCountdown();
-          document.location.reload();
-        }
-      }
-    }
-
-    // Start countdown timer
-    let countdownInterval;
-    function startCountdown() {
-      updateCountdown(); // Update immediately
-      countdownInterval = setInterval(updateCountdown, 1000); // Update every second
-    }
-
-    function stopCountdown() {
-      if (countdownInterval) {
-        clearInterval(countdownInterval);
-        countdownInterval = null;
-      }
-    }
-
-    async function fetchRound(round) {
-      const data = await api(`/games/${encodeURIComponent(gameId)}/rounds/${round}`);
-      if (!Array.isArray(data.cards) || data.cards.length !== 2) throw new Error("Invalid card data");
-      cardData.splice(round * 2, 2, ...data.cards);
-    }
-
-    async function fetchAllCardData() {
-      for (let round = 0; round < 10; round++) await fetchRound(round);
-    }
-
-    async function fetchCommunityData() {
-      const data = await api('/community');
-      return { ...data, questionCounts: data.questions[hardMode ? 1 : 0] };
-    }
-
-    async function getTodayResult() {
-      try {
-        const result = await api('/results/today');
-        return result;
-      } catch (error) {
-        // Return null if no result found (404) or other errors
-        // This will trigger fallback to cookie-based lookup
-        return null;
-      }
-    }
-
-    async function showCommunityResults() {
-      const communityResults = document.getElementById("community-results");
-      communityResults.innerHTML = "";
-      
-      try {
-        const data = await communityDataPromise;
-        if (!data) return;
-
-        // Copy arrays so the shared promise data is never mutated across calls
-        const counts = [...data.counts];
-        const hardModeCounts = [...data.hardModeCounts];
-        const questionCounts = data.questionCounts ? [...data.questionCounts] : null;
-
-        // Calculate total players (normal + hard mode); failed fetches are null
-        let totalPlayers = 0;
-        for (let i = 0; i <= 10; i++) {
-          totalPlayers += (counts[i] || 0) + (hardModeCounts[i] || 0);
-        }
-        let isFirst10 = false;
-        if (firstTen) {
-            resultText.textContent = `${dateStr} | ✨ Today's first 10 ✨`;
-            resultToCopy = `${perfectScoreEmojis || "✨✨✨✨✨✨✨✨✨✨"} | Today's First 10 ${hardMode? "| Hard Mode " : ""}| ${dateStr} | https://asmrandle.com`;
-            isFirst10 = true;
-        }
-        if (totalPlayers !== 0) {
-          communityResults.style.display = "block"; // Show if data exists
-        }
-
-        // Create header with toggle functionality
-        const header = document.createElement("div");
-        header.className = "community-header";
-        header.onclick = toggleCommunityResults;
-        
-        const title = document.createElement("h4");
-        title.textContent = "Today's Community Results";
-        
-        const arrow = document.createElement("span");
-        arrow.className = "toggle-arrow";
-        arrow.textContent = "▶";
-        
-        header.appendChild(title);
-        header.appendChild(arrow);
-        communityResults.appendChild(header);
-        
-        // Create content container
-        const content = document.createElement("div");
-        content.className = "community-content";
-        content.id = "community-content";
-        
-        // Find max count for scaling bars (total of normal + hard mode)
-        const totalCounts = counts.map((count, i) => (count || 0) + (hardModeCounts[i] || 0));
-        const maxCount = Math.max(...totalCounts, 1); // Ensure at least 1 to avoid division by zero
-        
-        // Create bar graph container
-        const barGraph = document.createElement("div");
-        barGraph.className = "bar-graph";
-        
-        // Create bars for scores 0-10
-        for (let i = 0; i < 11; i++) {
-          const score = i;
-          const normalCount = counts[i] || 0;
-          const hardCount = hardModeCounts[i] || 0;
-          const totalCount = normalCount + hardCount;
-          const percentage = maxCount > 0 ? (totalCount / maxCount) * 100 : 0;
-          
-          // Create bar item container
-          const barItem = document.createElement("div");
-          barItem.className = "bar-item";
-          
-          // Create label
-          const barLabel = document.createElement("div");
-          barLabel.className = "bar-label";
-          barLabel.textContent = `${score}`;
-          
-          // Create bar container
-          const barContainer = document.createElement("div");
-          barContainer.className = "bar-container";
-          
-          // Create bar fill (total plays)
-          const barFill = document.createElement("div");
-          // Only apply user color to normal plays if user played normal mode
-          const isUserNormalPlay = score === correctCount && !hardMode;
-          barFill.className = `bar-fill ${isUserNormalPlay ? 'bar-fill-user' : ''} ${isFirst10 ? 'bar-fill-first10' : ''}`;
-          barFill.style.width = `${percentage}%`;
-          
-          // Create hard mode fill (purple section at the end)
-          if (hardCount > 0 && totalCount > 0) {
-            const hardPercentage = (hardCount / totalCount) * 100;
-            const hardFill = document.createElement("div");
-            // Only apply user color to hard mode plays if user played hard mode
-            const isUserHardPlay = score === correctCount && hardMode;
-            hardFill.className = `bar-fill-hard ${isUserHardPlay ? 'bar-fill-hard-user' : ''} ${isFirst10 ? 'bar-fill-hard-first10' : ''}`;
-            hardFill.style.width = `${hardPercentage}%`;
-            barFill.appendChild(hardFill);
+      function getDeviceId() {
+        try {
+          let id = localStorage.getItem('deviceId');
+          if (!id) {
+            id = crypto.randomUUID();
+            localStorage.setItem('deviceId', id);
           }
-          
-          // Create count text
-          const barCount = document.createElement("span");
-          barCount.className = "bar-count";
-          barCount.textContent = totalCount > 0 ? totalCount.toString() : '';
-          
-          // Assemble the bar
-          barFill.appendChild(barCount);
-          barContainer.appendChild(barFill);
-          barItem.appendChild(barLabel);
-          barItem.appendChild(barContainer);
-          barGraph.appendChild(barItem);
-        }
-        
-        // Add legend for normal vs hard mode
-        const legend = document.createElement("div");
-        legend.className = "mode-legend";
-        
-        const normalLegend = document.createElement("div");
-        normalLegend.className = "legend-item";
-        const normalColor = document.createElement("div");
-        normalColor.className = "legend-color legend-normal";
-        const normalText = document.createElement("span");
-        normalText.textContent = "Normal plays";
-        normalLegend.appendChild(normalColor);
-        normalLegend.appendChild(normalText);
-        
-        const hardLegend = document.createElement("div");
-        hardLegend.className = "legend-item";
-        const hardColor = document.createElement("div");
-        hardColor.className = "legend-color legend-hard";
-        const hardText = document.createElement("span");
-        hardText.textContent = "Hard mode plays";
-        hardLegend.appendChild(hardColor);
-        hardLegend.appendChild(hardText);
-        
-        const userLegend = document.createElement("div");
-        userLegend.className = "legend-item";
-        const userColor = document.createElement("div");
-        userColor.className = "legend-color legend-user";
-        const userText = document.createElement("span");
-        userText.textContent = "Your score";
-        userLegend.appendChild(userColor);
-        userLegend.appendChild(userText);
-        
-        legend.appendChild(normalLegend);
-        legend.appendChild(hardLegend);
-        legend.appendChild(userLegend);
-        
-        content.appendChild(legend);
-        
-        content.appendChild(barGraph);
-        
-        // Add total players count
-        const totalDiv = document.createElement("div");
-        totalDiv.className = "total-players";
-        let betterThan = 0;
-        for (let i = 0; i < correctCount; i++) {
-          betterThan += (counts[i] || 0) + (hardModeCounts[i] || 0);
-        }
-        totalDiv.textContent = `Total players today: ${totalPlayers} | You scored better than ${(betterThan / totalPlayers * 100).toFixed(2)}% of players`;
-        content.appendChild(totalDiv);
-        
-        // Append content to community results
-        communityResults.appendChild(content);
-
-        const normalModePlayers = counts.reduce((sum, count) => sum + (count || 0), 0);
-        const hardModePlayers = hardModeCounts.reduce((sum, count) => sum + (count || 0), 0);
-
-        // Display per-question correct percentages under each pair of cards
-        if (questionCounts && totalPlayers > 0) {
-          const resultBreakdown = document.getElementById("result-breakdown");
-          const resultItems = resultBreakdown ? resultBreakdown.querySelectorAll(".result-item") : [];
-          for (let i = 0; i < questionCounts.length; i++) {
-            let qCount = questionCounts[i];
-            if (qCount === null || !resultItems[i]) continue;
-            const playersForMode = hardMode ? hardModePlayers : normalModePlayers;
-            const pct = playersForMode > 0
-              ? Math.min(100, ((qCount / playersForMode) * 100).toFixed(1))
-              : 0;
-            const pctDiv = document.createElement("div");
-            pctDiv.className = "question-correct-pct";
-            pctDiv.textContent = hardMode
-              ? `${pct}% of hard mode players got this question correct`
-              : `${pct}% of players got this question correct`;
-            resultItems[i].appendChild(pctDiv);
-          }
-        }
-        
-      } catch (error) {
-        console.error(error);
-        communityResults.textContent = "Community results are temporarily unavailable.";
-        communityResults.style.display = "block";
-      }
-    }
-
-    function toggleCommunityResults() {
-      const content = document.getElementById("community-content");
-      const arrow = document.querySelector(".toggle-arrow");
-      
-      if (content && arrow) {
-        if (content.classList.contains("expanded")) {
-          content.classList.remove("expanded");
-          arrow.classList.remove("expanded");
-        } else {
-          content.classList.add("expanded");
-          arrow.classList.add("expanded");
+          return id;
+        } catch {
+          return null;
         }
       }
-    }
 
-    function showResultBreakdown() {
-      const resultBreakdown = document.getElementById("result-breakdown");
-      for (let i = 0; i < 10; i++) {
-        const correct = resultArray[i];
-        const div = document.createElement("div");
-        div.className = "result-item";
-        div.classList.add(correct ? "result-item-winner" : "result-item-loser");
-        div.style.position = "relative";
-        
-        // Create pair number element
-        const pairNumber = document.createElement("div");
-        pairNumber.className = "result-pair-number";
-        pairNumber.textContent = `#${i + 1}`;
-        div.appendChild(pairNumber);
-        
-        const card = cardData[i * 2];
-        const card2 = cardData[i * 2 + 1];
-        
-        // Create first card container
-        const card1Container = document.createElement("div");
-        card1Container.className = "result-card";
-        const img1 = document.createElement("img");
-        img1.src = cardImageUrl(card, false);
-        const winner = card.popularity >= card2.popularity;
-        if (winner) {
-          card1Container.classList.add("result-winner");
-        } else {
-          card1Container.classList.add("result-loser");
-        }
-        const overlay1 = document.createElement("div");
-        overlay1.className = "result-popularity-overlay";
-        overlay1.textContent = `${floorToDigits(card.popularity, getDigitLength(card, card2))}%`;
-        card1Container.appendChild(img1);
-        card1Container.appendChild(overlay1);
-        
-        // Create second card container
-        const card2Container = document.createElement("div");
-        card2Container.className = "result-card";
-        const img2 = document.createElement("img");
-        img2.src = cardImageUrl(card2, false);
-        if (!winner) {
-          card2Container.classList.add("result-winner");
-        } else {
-          card2Container.classList.add("result-loser");
-        }
-        const overlay2 = document.createElement("div");
-        overlay2.className = "result-popularity-overlay";
-        overlay2.textContent = `${floorToDigits(card2.popularity, getDigitLength(card2, card))}%`;
-        card2Container.appendChild(img2);
-        card2Container.appendChild(overlay2);
-        
-        div.appendChild(card1Container);
-        div.appendChild(card2Container);
-        resultBreakdown.appendChild(div);
-      }
-    }
-
-    async function loadCards(type) {
-      hardMode = document.querySelector("#hard-mode").checked;
-      cardData = [];
-      resultArray = [];
-      submissionId = null;
-      gameStartedAt = null;
-      gameStartTime = null;
-      gameDurationMs = null;
-      currentPair = 0;
-      correctCount = 0;
-      gameType = 0;
-      perfectScoreEmojis = null;
-      previewDate = null;
-      scoreboard.innerHTML = "";
-      gameError.textContent = "";
-      mainMenu.style.display = "none";
-      document.getElementById('logo-container').classList.add('is-playing');
-      switchToPlayLogo();
-      let selectedDate = '';
-      try {
-        await configPromise;
-        selectedDate = type === 'daily' && fastModeAvailable
-          ? document.getElementById("preview-date").value : '';
-        const game = await api(selectedDate ? '/games/preview' : '/games', {
-          method: 'POST',
-          body: JSON.stringify(selectedDate ? { date: selectedDate } : { mode: type === 'daily' ? 'daily' : 'practice' })
+      async function api(path, options = {}) {
+        const deviceId = getDeviceId();
+        const response = await fetch(`/api${path}`, {
+          ...options,
+          headers: {
+            'Content-Type': 'application/json',
+            ...(deviceId && { 'X-Device-ID': deviceId }),
+            ...options.headers,
+          },
         });
-        if (game.date !== (selectedDate || dateStr)) throw new Error("The daily challenge changed. Reload the page.");
-        setLogo(game.logo);
-        gameId = game.id;
-        gameStartedAt = game.startedAt;
-        previewDate = selectedDate || null;
-        document.getElementById("preview-date").disabled = true;
-        if (type === 'daily') {
-          gameType = 1;
-          perfectScoreEmojis = game.perfectScoreEmojis;
-          
-          // Try to retrieve today's result with device-based lookup first
-          let todayResult = previewDate ? null : await getTodayResult();
-          
-          if (todayResult) {
-            // Successfully retrieved from server
-            hardMode = todayResult.hardMode;
-            firstTen = todayResult.firstTen;
-            resultArray = todayResult.answers;
-            submissionId = todayResult.submissionId;
-            await fetchAllCardData();
-            communityDataPromise = fetchCommunityData();
-            correctCount = resultArray.filter(item => item).length;
-            resultToCopy = getResultEmojiString();
-            resultToCopy += ` ${correctCount}/10`;
-            
-            let resultLine = `You have already played today's Asmrandle! Your score was ${correctCount}/10.`;
-            
-            // Add speedy indicator if applicable
-            if (todayResult.elapsedSeconds !== null && todayResult.elapsedSeconds < 60) {
-              resultLine += ` Speedy! ${todayResult.elapsedSeconds.toFixed(1)} seconds!`;
-              resultToCopy += ` | 🏃🏻 ${todayResult.elapsedSeconds.toFixed(1)}sec`;
-            }
-            
-            resultText.textContent = resultLine;
-            startCountdown();
-            resultToCopy += ` ${hardMode?'| Hard Mode ':''}| ${dateStr} | https://asmrandle.com`;
-            gameArea.style.display = "none";
-            result.style.display = "block";
-            showCommunityResults();
-            showResultBreakdown();
-            return;
-          }
-          
-          // Fall back to cookie-based lookup
-          const todayCookie = previewDate ? null : getCookie(`${dateStrSanatized}`);
-          if (todayCookie !== null) {
-            const cookieParts = todayCookie.split("|");
-            hardMode = cookieParts.includes("HM");
-            firstTen = cookieParts.includes("FT");
-            await fetchAllCardData();
-            communityDataPromise = fetchCommunityData();
-            resultArray = cookieParts[0].split(",").map(item => item === 'true');
-            if (resultArray.length !== 10) {
-              resultArray = Array(10).fill(false);
-            }
-            correctCount = resultArray.filter(item => item).length;
-            resultToCopy = getResultEmojiString();
-            resultToCopy += ` ${correctCount}/10`;
-            resultText.textContent = `You have already played today's Asmrandle! Your score was ${correctCount}/10.`;
-            startCountdown(); // Start the live countdown timer
-            resultToCopy += ` ${hardMode?'| Hard Mode ':''}| ${dateStr} | https://asmrandle.com`;
-            gameArea.style.display = "none";
-            result.style.display = "block";
-            showCommunityResults();
-            showResultBreakdown();
-            return;
-          }
+        if (!response.ok) {
+          const error = new Error(`Request failed (${response.status}): ${path}`);
+          error.status = response.status;
+          throw error;
         }
-        await fetchRound(0);
-        for (let i = 0; i < 10; i++) {
-          const dot = document.createElement("div");
-          dot.className = "dot";
-          scoreboard.appendChild(dot);
-        }
-        gameStartTime = performance.now();
-        showNextPair();
-      } catch (error) {
-        console.error(error);
-        mainMenu.style.display = "";
-        document.getElementById('logo-container').classList.remove('is-playing');
-        document.getElementById("preview-date").disabled = false;
-        gameError.textContent = selectedDate && error.status === 404
-          ? "No daily run exists for that date."
-          : "Could not start the game. Please try again or reload the page.";
+        return response.json();
       }
-    }
 
-    async function saveResults() {
-      if (previewDate) {
-        copyResultsBtn.style.display = "none";
-        showResults();
-        return;
+      function setLogo(variant) {
+        if (!Object.hasOwn(logos, variant)) throw new Error(`Unknown logo: ${variant}`);
+        logoVariant = variant;
+        const logo = document.getElementById('main-logo');
+        logo.src = logos[variant][logo.classList.contains('logo-play') ? 'play' : 'splash'];
       }
-      try {
-        const submissionKey = `submission-${dateStrSanatized}-${hardMode ? 1 : 0}-${resultArray.map(Number).join("")}`;
-        if (!submissionId) {
-          submissionId = (gameType === 1 && sessionStorage.getItem(submissionKey)) || crypto.randomUUID();
-          if (gameType === 1) sessionStorage.setItem(submissionKey, submissionId);
+
+      async function updatePreviewWelcome() {
+        const date = document.getElementById('preview-date').value;
+        const request = ++welcomeRequest;
+        const text = document.getElementById('welcome-text');
+        const errorMessage = document.getElementById('preview-date-error');
+        errorMessage.textContent = '';
+        text.textContent = date ? '' : currentWelcomeText;
+        if (!date) return;
+        try {
+          const config = await api(`/preview/welcome?date=${encodeURIComponent(date)}`, {
+            cache: 'no-store',
+          });
+          if (request === welcomeRequest) text.textContent = config.welcomeText ?? '';
+        } catch (error) {
+          if (request === welcomeRequest) {
+            console.error(error);
+            errorMessage.textContent = 'Could not load the preview welcome text.';
+          }
         }
-        const response = await api('/results', {
-          method: 'POST',
-          body: JSON.stringify({
-            mode: gameType === 1 ? 'daily' : 'practice',
-            date: dateStr,
-            hardMode,
-            answers: resultArray,
-            submissionId,
-            durationMs: gameDurationMs,
-            startedAt: gameStartedAt
+      }
+
+      document.getElementById('preview-date').addEventListener('change', updatePreviewWelcome);
+
+      function refreshConfig() {
+        return api('/config', { cache: 'no-store' })
+          .then((config) => {
+            fastModeAvailable = config.fastModeAvailable;
+            document.getElementById('fast-mode-setting').hidden = !fastModeAvailable;
+            setLogo(config.logo);
+            currentWelcomeText = config.welcomeText ?? '';
+            if (!document.getElementById('preview-date').value) {
+              document.getElementById('welcome-text').textContent = currentWelcomeText;
+            }
           })
-        });
-        if (gameType === 1) {
-          firstTen = response.firstTen;
-          communityDataPromise = fetchCommunityData();
-          copyResultsBtn.style.display = "inline-block";
-          setCookie(`${dateStrSanatized}`, `${resultArray}|${correctCount}${hardMode?'|HM':''}${firstTen?'|FT':''}`, 30); // Set cookie for 30 days
-          sessionStorage.removeItem(submissionKey);
-          sessionStorage.removeItem(`submission-${dateStrSanatized}`);
-          showResults();
-        } else {
-          copyResultsBtn.style.display = "none";
-          showResults();
-        }
-      } catch (error) {
-        console.error(error);
-        if (error.status === 409) {
-          showRetry("The daily challenge changed or this result conflicts with an earlier submission. Reload to continue.", () => location.reload(), "Reload");
-        } else {
-          showRetry("Could not save your results.", saveResults);
-        }
-      }
-    }
-
-    function showRetry(message, action, label = "Retry") {
-      gameArea.innerHTML = "";
-      const text = document.createElement("p");
-      text.textContent = message;
-      const button = document.createElement("button");
-      button.textContent = label;
-      button.onclick = action;
-      gameArea.append(text, button);
-    }
-
-    function showResults() {
-      gameArea.style.display = "none";
-      result.style.display = "block";
-      if (previewDate) {
-        resultText.textContent = `${previewDate} preview | ${correctCount}/10 correct`;
-      } else if (gameType === 1) {
-        // Calculate elapsed time
-        let elapsedSeconds = null;
-        if (gameStartedAt) {
-          const startTime = new Date(gameStartedAt).getTime();
-          const endTime = new Date().getTime();
-          elapsedSeconds = (endTime - startTime) / 1000;
-        }
-
-        let resultLine = `${dateStr} | ${correctCount}/10 correct`;
-        
-        // Add speedy score if under 60 seconds
-        if (elapsedSeconds !== null && elapsedSeconds < 60) {
-          resultLine += ` | 🏃🏻 ${elapsedSeconds.toFixed(1)}sec`;
-        }
-        
-        resultText.textContent = resultLine;
-        startCountdown(); // Start the live countdown timer
-        resultToCopy = getResultEmojiString();
-        resultToCopy += ` ${correctCount}/10`;
-        
-        // Add speedy indicator to copied score
-        if (elapsedSeconds !== null && elapsedSeconds < 60) {
-          resultToCopy += ` | 🏃🏻 ${elapsedSeconds.toFixed(1)}sec`;
-        }
-        
-        resultToCopy += ` ${hardMode? "| Hard Mode " : ""}| ${dateStr} | https://asmrandle.com`;
-        
-        showCommunityResults();
-        
-        // Show speedy message if applicable
-        if (elapsedSeconds !== null && elapsedSeconds < 60) {
-          const speedyMsg = document.createElement("div");
-          speedyMsg.style.textAlign = "center";
-          speedyMsg.style.marginTop = "1rem";
-          speedyMsg.style.marginBottom = "1rem";
-          speedyMsg.style.fontSize = "1.2em";
-          speedyMsg.textContent = `🏃🏻 Speedy! ${elapsedSeconds.toFixed(1)} seconds!`;
-          result.insertBefore(speedyMsg, result.querySelector("#community-results"));
-        }
-      } else {
-        resultText.textContent = `You got ${correctCount}/10 correct.`;
-      }
-      showResultBreakdown();
-    }
-
-    // Runs may assign a specific printing to a card; fall back to the default printing otherwise.
-    function cardImageUrl(card, useArt) {
-      const printing = card.printing ?? {};
-      return useArt ? (printing.artImg ?? card.artImg) : (printing.img ?? card.img);
-    }
-
-    function showNextPair() {
-      if (currentPair >= 10) {
-        saveResults();
-        return;
+          .catch((error) => {
+            console.error(error);
+            gameError.textContent = 'Could not load site settings.';
+          });
       }
 
-      gameArea.innerHTML = "";
-      const card1 = cardData[currentPair * 2];
-      const card2 = cardData[currentPair * 2 + 1];
+      const configPromise = refreshConfig();
 
-      [card1, card2].forEach((card, i) => {
-        const div = document.createElement("div");
-        div.className = "card";
-        const img = document.createElement("img");
-        img.src = cardImageUrl(card, hardMode);
-        div.appendChild(img);
-        if (hardMode) {
-          const overlay = document.createElement("div");
-          overlay.className = "flavorOverlay";
-          overlay.textContent = `${card.flavorText}`;
-          div.appendChild(overlay);
-        }
-        div.onclick = () => handleChoice(i === 0 ? card1 : card2, i === 0 ? card2 : card1, div);
-        gameArea.appendChild(div);
-      });
-    }
+      // Use a UTC date offset by 6 hours so the daily challenge resets at 6:00 UTC,
+      // matching when the play counters are reset.
+      const now = new Date();
+      const adjustedNow = new Date(now.getTime() - 6 * 60 * 60 * 1000);
+      const yyyy = adjustedNow.getUTCFullYear().toString();
+      const mm = String(adjustedNow.getUTCMonth() + 1).padStart(2, '0');
+      const dd = String(adjustedNow.getUTCDate()).padStart(2, '0');
+      const dateStr = `${yyyy}-${mm}-${dd}`;
+      const dateStrSanatized = `${yyyy}${mm}${dd}`;
+      const juneFirstPerfectScorePattern = '🟧🟨🟩🟦🟪🟪🟦🟩🟨🟧';
 
-    async function copyToKeyboard() {
-      const copyError = document.getElementById("copy-error");
-      copyError.textContent = "";
-      copyToast.classList.remove("visible");
-      clearTimeout(copyToastTimeout);
-      try {
-        await navigator.clipboard.writeText(resultToCopy);
-      } catch (error) {
-        console.error('Failed to copy score:', error);
-        copyError.textContent = "Could not copy your score. Please try again.";
-        return;
+      // Logo switching functions
+      function switchToPlayLogo() {
+        const logo = document.getElementById('main-logo');
+        logo.className = 'main-logo logo-play';
+        setLogo(logoVariant);
       }
-      copyToast.textContent = "Results Copied!";
-      copyToast.classList.add("visible");
-      copyToastTimeout = setTimeout(() => copyToast.classList.remove("visible"), 2000);
-      if (submissionId && gameType === 1) {
+
+      function getResultEmojiString() {
+        if (resultArray.length === 10 && resultArray.every(Boolean)) {
+          if (gameType === 1 && perfectScoreEmojis) return perfectScoreEmojis;
+          if (mm === '06' && dd === '01') return juneFirstPerfectScorePattern;
+        }
+        return resultArray.map((isCorrect) => (isCorrect ? '🟩' : '🟥')).join('');
+      }
+
+      // Cookie utility functions
+      function setCookie(name, value, days) {
+        let expires = '';
+        if (days) {
+          const date = new Date();
+          date.setTime(date.getTime() + days * 24 * 60 * 60 * 1000);
+          expires = '; expires=' + date.toUTCString();
+        }
+        document.cookie = name + '=' + (value || '') + expires + '; path=/; SameSite=Lax';
+      }
+
+      function getCookie(name) {
+        const nameEQ = name + '=';
+        const ca = document.cookie.split(';');
+        for (let i = 0; i < ca.length; i++) {
+          let c = ca[i];
+          while (c.charAt(0) === ' ') c = c.substring(1, c.length);
+          if (c.indexOf(nameEQ) === 0) return c.substring(nameEQ.length, c.length);
+        }
+        return null;
+      }
+
+      function getDigitLength(card, card2) {
+        let found = false;
+        let length = 3;
+        while (!found && length <= 6) {
+          const factor = Math.pow(10, length);
+          const pop1 = Math.floor(card.popularity * factor);
+          const pop2 = Math.floor(card2.popularity * factor);
+          if (pop1 !== pop2 && pop1 !== 0) {
+            found = true;
+          } else {
+            length++;
+          }
+        }
+        return length;
+      }
+
+      function floorToDigits(num, digits) {
+        const factor = Math.max(10 ** digits, 10);
+        return Math.floor(num * factor) / factor;
+      }
+
+      function getTimeToNextDaily() {
+        const now = new Date();
+        // Next reset is at 6:00 UTC, matching when the play counters are reset
+        const nextDaily = new Date();
+        nextDaily.setUTCHours(6, 0, 0, 0);
+        if (nextDaily <= now) {
+          nextDaily.setUTCDate(nextDaily.getUTCDate() + 1);
+        }
+        const diffMs = nextDaily - now;
+        const hours = Math.floor(diffMs / (1000 * 60 * 60));
+        const minutes = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60));
+        const seconds = Math.floor((diffMs % (1000 * 60)) / 1000);
+        return {
+          formatted: `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`,
+          milliseconds: diffMs,
+        };
+      }
+
+      function refreshLogoAtRollover() {
+        setTimeout(() => {
+          refreshConfig();
+          refreshLogoAtRollover();
+        }, getTimeToNextDaily().milliseconds + 100);
+      }
+      refreshLogoAtRollover();
+
+      function updateCountdown() {
+        if (timeToNextDaily) {
+          const timeData = getTimeToNextDaily();
+          timeToNextDaily.textContent = `Time to next daily: ${timeData.formatted}`;
+
+          // Stop countdown if less than 1 second remaining
+          if (timeData.milliseconds <= 1000) {
+            stopCountdown();
+            document.location.reload();
+          }
+        }
+      }
+
+      // Start countdown timer
+      let countdownInterval;
+      function startCountdown() {
+        updateCountdown(); // Update immediately
+        countdownInterval = setInterval(updateCountdown, 1000); // Update every second
+      }
+
+      function stopCountdown() {
+        if (countdownInterval) {
+          clearInterval(countdownInterval);
+          countdownInterval = null;
+        }
+      }
+
+      async function fetchRound(round) {
+        const data = await api(`/games/${encodeURIComponent(gameId)}/rounds/${round}`);
+        if (!Array.isArray(data.cards) || data.cards.length !== 2)
+          throw new Error('Invalid card data');
+        cardData.splice(round * 2, 2, ...data.cards);
+      }
+
+      async function fetchAllCardData() {
+        for (let round = 0; round < 10; round++) await fetchRound(round);
+      }
+
+      async function fetchCommunityData() {
+        const data = await api('/community');
+        return { ...data, questionCounts: data.questions[hardMode ? 1 : 0] };
+      }
+
+      async function getTodayResult() {
         try {
-          await api('/results/' + submissionId + '/mark-copied', { method: 'POST' });
+          const result = await api('/results/today');
+          return result;
         } catch (error) {
-          console.error('Failed to record copied score:', error);
-          copyError.textContent = "Your score was copied, but sharing could not be recorded. Please try again.";
+          // Return null if no result found (404) or other errors
+          // This will trigger fallback to cookie-based lookup
+          return null;
         }
       }
-    }
 
-    async function handleChoice(chosen, other, div) {
-      gameArea.querySelectorAll(".card").forEach(c => c.onclick = null);
-      const overlays = [];
-      const cards = document.querySelectorAll(".card");
+      async function showCommunityResults() {
+        const communityResults = document.getElementById('community-results');
+        communityResults.innerHTML = '';
 
-      cards.forEach((c, i) => {
-        const overlay = document.createElement("div");
-        overlay.className = "overlay";
-        const isChosen = (i === 0 && chosen === cardData[currentPair*2]) || (i === 1 && chosen === cardData[currentPair*2+1]);
-        const card = isChosen ? chosen : other;
-        const higherPopularity = cardData[currentPair*2].popularity > cardData[currentPair*2+1].popularity;
-        const color = higherPopularity && card === cardData[currentPair*2] || !higherPopularity && card === cardData[currentPair*2+1] ? "rgba(0,128,0,0.6)" : "rgba(128,0,0,0.6)";
-        overlay.style.background = color;
-        overlay.textContent = `${floorToDigits(card.popularity, getDigitLength(card, cardData[currentPair*2 + (i === 0 ? 1 : 0)]))}%`;
-        c.appendChild(overlay);
-        overlays.push(overlay);
-      });
-
-      const correct = chosen.popularity >= other.popularity;
-      scoreboard.children[currentPair].style.background = correct ? "#63a452" : "#af1b02";
-      if (correct) {
-        correctCount++
-        resultToCopy += "🟩";
-        resultArray[currentPair] = true;
-      } else {
-        resultToCopy += "🟥";
-        resultArray[currentPair] = false;
-      };
-
-      currentPair++;
-      if (currentPair === 10) {
-        gameDurationMs = Math.min(Math.floor(performance.now() - gameStartTime), 2147483647);
-      }
-      const startWait = Date.now();
-      const next = async () => {
         try {
-          if (currentPair < 10) await fetchRound(currentPair);
-          const elapsed = Date.now() - startWait;
-          const displayTime = fastModeAvailable && document.getElementById("fast-mode").checked ? 200 : 2800;
-          setTimeout(() => {
-            overlays.forEach(o => o.remove());
-            showNextPair();
-          }, Math.max(displayTime - elapsed, 0));
+          const data = await communityDataPromise;
+          if (!data) return;
+
+          // Copy arrays so the shared promise data is never mutated across calls
+          const counts = [...data.counts];
+          const hardModeCounts = [...data.hardModeCounts];
+          const questionCounts = data.questionCounts ? [...data.questionCounts] : null;
+
+          // Calculate total players (normal + hard mode); failed fetches are null
+          let totalPlayers = 0;
+          for (let i = 0; i <= 10; i++) {
+            totalPlayers += (counts[i] || 0) + (hardModeCounts[i] || 0);
+          }
+          let isFirst10 = false;
+          if (firstTen) {
+            resultText.textContent = `${dateStr} | ✨ Today's first 10 ✨`;
+            resultToCopy = `${perfectScoreEmojis || '✨✨✨✨✨✨✨✨✨✨'} | Today's First 10 ${hardMode ? '| Hard Mode ' : ''}| ${dateStr} | https://asmrandle.com`;
+            isFirst10 = true;
+          }
+          if (totalPlayers !== 0) {
+            communityResults.style.display = 'block'; // Show if data exists
+          }
+
+          // Create header with toggle functionality
+          const header = document.createElement('div');
+          header.className = 'community-header';
+          header.onclick = toggleCommunityResults;
+
+          const title = document.createElement('h4');
+          title.textContent = "Today's Community Results";
+
+          const arrow = document.createElement('span');
+          arrow.className = 'toggle-arrow';
+          arrow.textContent = '▶';
+
+          header.appendChild(title);
+          header.appendChild(arrow);
+          communityResults.appendChild(header);
+
+          // Create content container
+          const content = document.createElement('div');
+          content.className = 'community-content';
+          content.id = 'community-content';
+
+          // Find max count for scaling bars (total of normal + hard mode)
+          const totalCounts = counts.map((count, i) => (count || 0) + (hardModeCounts[i] || 0));
+          const maxCount = Math.max(...totalCounts, 1); // Ensure at least 1 to avoid division by zero
+
+          // Create bar graph container
+          const barGraph = document.createElement('div');
+          barGraph.className = 'bar-graph';
+
+          // Create bars for scores 0-10
+          for (let i = 0; i < 11; i++) {
+            const score = i;
+            const normalCount = counts[i] || 0;
+            const hardCount = hardModeCounts[i] || 0;
+            const totalCount = normalCount + hardCount;
+            const percentage = maxCount > 0 ? (totalCount / maxCount) * 100 : 0;
+
+            // Create bar item container
+            const barItem = document.createElement('div');
+            barItem.className = 'bar-item';
+
+            // Create label
+            const barLabel = document.createElement('div');
+            barLabel.className = 'bar-label';
+            barLabel.textContent = `${score}`;
+
+            // Create bar container
+            const barContainer = document.createElement('div');
+            barContainer.className = 'bar-container';
+
+            // Create bar fill (total plays)
+            const barFill = document.createElement('div');
+            // Only apply user color to normal plays if user played normal mode
+            const isUserNormalPlay = score === correctCount && !hardMode;
+            barFill.className = `bar-fill ${isUserNormalPlay ? 'bar-fill-user' : ''} ${isFirst10 ? 'bar-fill-first10' : ''}`;
+            barFill.style.width = `${percentage}%`;
+
+            // Create hard mode fill (purple section at the end)
+            if (hardCount > 0 && totalCount > 0) {
+              const hardPercentage = (hardCount / totalCount) * 100;
+              const hardFill = document.createElement('div');
+              // Only apply user color to hard mode plays if user played hard mode
+              const isUserHardPlay = score === correctCount && hardMode;
+              hardFill.className = `bar-fill-hard ${isUserHardPlay ? 'bar-fill-hard-user' : ''} ${isFirst10 ? 'bar-fill-hard-first10' : ''}`;
+              hardFill.style.width = `${hardPercentage}%`;
+              barFill.appendChild(hardFill);
+            }
+
+            // Create count text
+            const barCount = document.createElement('span');
+            barCount.className = 'bar-count';
+            barCount.textContent = totalCount > 0 ? totalCount.toString() : '';
+
+            // Assemble the bar
+            barFill.appendChild(barCount);
+            barContainer.appendChild(barFill);
+            barItem.appendChild(barLabel);
+            barItem.appendChild(barContainer);
+            barGraph.appendChild(barItem);
+          }
+
+          // Add legend for normal vs hard mode
+          const legend = document.createElement('div');
+          legend.className = 'mode-legend';
+
+          const normalLegend = document.createElement('div');
+          normalLegend.className = 'legend-item';
+          const normalColor = document.createElement('div');
+          normalColor.className = 'legend-color legend-normal';
+          const normalText = document.createElement('span');
+          normalText.textContent = 'Normal plays';
+          normalLegend.appendChild(normalColor);
+          normalLegend.appendChild(normalText);
+
+          const hardLegend = document.createElement('div');
+          hardLegend.className = 'legend-item';
+          const hardColor = document.createElement('div');
+          hardColor.className = 'legend-color legend-hard';
+          const hardText = document.createElement('span');
+          hardText.textContent = 'Hard mode plays';
+          hardLegend.appendChild(hardColor);
+          hardLegend.appendChild(hardText);
+
+          const userLegend = document.createElement('div');
+          userLegend.className = 'legend-item';
+          const userColor = document.createElement('div');
+          userColor.className = 'legend-color legend-user';
+          const userText = document.createElement('span');
+          userText.textContent = 'Your score';
+          userLegend.appendChild(userColor);
+          userLegend.appendChild(userText);
+
+          legend.appendChild(normalLegend);
+          legend.appendChild(hardLegend);
+          legend.appendChild(userLegend);
+
+          content.appendChild(legend);
+
+          content.appendChild(barGraph);
+
+          // Add total players count
+          const totalDiv = document.createElement('div');
+          totalDiv.className = 'total-players';
+          let betterThan = 0;
+          for (let i = 0; i < correctCount; i++) {
+            betterThan += (counts[i] || 0) + (hardModeCounts[i] || 0);
+          }
+          totalDiv.textContent = `Total players today: ${totalPlayers} | You scored better than ${((betterThan / totalPlayers) * 100).toFixed(2)}% of players`;
+          content.appendChild(totalDiv);
+
+          // Append content to community results
+          communityResults.appendChild(content);
+
+          const normalModePlayers = counts.reduce((sum, count) => sum + (count || 0), 0);
+          const hardModePlayers = hardModeCounts.reduce((sum, count) => sum + (count || 0), 0);
+
+          // Display per-question correct percentages under each pair of cards
+          if (questionCounts && totalPlayers > 0) {
+            const resultBreakdown = document.getElementById('result-breakdown');
+            const resultItems = resultBreakdown
+              ? resultBreakdown.querySelectorAll('.result-item')
+              : [];
+            for (let i = 0; i < questionCounts.length; i++) {
+              let qCount = questionCounts[i];
+              if (qCount === null || !resultItems[i]) continue;
+              const playersForMode = hardMode ? hardModePlayers : normalModePlayers;
+              const pct =
+                playersForMode > 0
+                  ? Math.min(100, ((qCount / playersForMode) * 100).toFixed(1))
+                  : 0;
+              const pctDiv = document.createElement('div');
+              pctDiv.className = 'question-correct-pct';
+              pctDiv.textContent = hardMode
+                ? `${pct}% of hard mode players got this question correct`
+                : `${pct}% of players got this question correct`;
+              resultItems[i].appendChild(pctDiv);
+            }
+          }
         } catch (error) {
           console.error(error);
-          showRetry("Could not load the next cards.", next);
+          communityResults.textContent = 'Community results are temporarily unavailable.';
+          communityResults.style.display = 'block';
         }
-      };
-      await next();
-    }
-  </script>
-</body>
+      }
+
+      function toggleCommunityResults() {
+        const content = document.getElementById('community-content');
+        const arrow = document.querySelector('.toggle-arrow');
+
+        if (content && arrow) {
+          if (content.classList.contains('expanded')) {
+            content.classList.remove('expanded');
+            arrow.classList.remove('expanded');
+          } else {
+            content.classList.add('expanded');
+            arrow.classList.add('expanded');
+          }
+        }
+      }
+
+      function showResultBreakdown() {
+        const resultBreakdown = document.getElementById('result-breakdown');
+        for (let i = 0; i < 10; i++) {
+          const correct = resultArray[i];
+          const div = document.createElement('div');
+          div.className = 'result-item';
+          div.classList.add(correct ? 'result-item-winner' : 'result-item-loser');
+          div.style.position = 'relative';
+
+          // Create pair number element
+          const pairNumber = document.createElement('div');
+          pairNumber.className = 'result-pair-number';
+          pairNumber.textContent = `#${i + 1}`;
+          div.appendChild(pairNumber);
+
+          const card = cardData[i * 2];
+          const card2 = cardData[i * 2 + 1];
+
+          // Create first card container
+          const card1Container = document.createElement('div');
+          card1Container.className = 'result-card';
+          const img1 = document.createElement('img');
+          img1.src = cardImageUrl(card, false);
+          const winner = card.popularity >= card2.popularity;
+          if (winner) {
+            card1Container.classList.add('result-winner');
+          } else {
+            card1Container.classList.add('result-loser');
+          }
+          const overlay1 = document.createElement('div');
+          overlay1.className = 'result-popularity-overlay';
+          overlay1.textContent = `${floorToDigits(card.popularity, getDigitLength(card, card2))}%`;
+          card1Container.appendChild(img1);
+          card1Container.appendChild(overlay1);
+
+          // Create second card container
+          const card2Container = document.createElement('div');
+          card2Container.className = 'result-card';
+          const img2 = document.createElement('img');
+          img2.src = cardImageUrl(card2, false);
+          if (!winner) {
+            card2Container.classList.add('result-winner');
+          } else {
+            card2Container.classList.add('result-loser');
+          }
+          const overlay2 = document.createElement('div');
+          overlay2.className = 'result-popularity-overlay';
+          overlay2.textContent = `${floorToDigits(card2.popularity, getDigitLength(card2, card))}%`;
+          card2Container.appendChild(img2);
+          card2Container.appendChild(overlay2);
+
+          div.appendChild(card1Container);
+          div.appendChild(card2Container);
+          resultBreakdown.appendChild(div);
+        }
+      }
+
+      async function loadCards(type) {
+        hardMode = document.querySelector('#hard-mode').checked;
+        cardData = [];
+        resultArray = [];
+        submissionId = null;
+        gameStartedAt = null;
+        gameStartTime = null;
+        gameDurationMs = null;
+        currentPair = 0;
+        correctCount = 0;
+        gameType = 0;
+        perfectScoreEmojis = null;
+        previewDate = null;
+        scoreboard.innerHTML = '';
+        gameError.textContent = '';
+        mainMenu.style.display = 'none';
+        document.getElementById('logo-container').classList.add('is-playing');
+        switchToPlayLogo();
+        let selectedDate = '';
+        try {
+          await configPromise;
+          selectedDate =
+            type === 'daily' && fastModeAvailable
+              ? document.getElementById('preview-date').value
+              : '';
+          const game = await api(selectedDate ? '/games/preview' : '/games', {
+            method: 'POST',
+            body: JSON.stringify(
+              selectedDate
+                ? { date: selectedDate }
+                : { mode: type === 'daily' ? 'daily' : 'practice' }
+            ),
+          });
+          if (game.date !== (selectedDate || dateStr))
+            throw new Error('The daily challenge changed. Reload the page.');
+          setLogo(game.logo);
+          gameId = game.id;
+          gameStartedAt = game.startedAt;
+          previewDate = selectedDate || null;
+          document.getElementById('preview-date').disabled = true;
+          if (type === 'daily') {
+            gameType = 1;
+            perfectScoreEmojis = game.perfectScoreEmojis;
+
+            // Try to retrieve today's result with device-based lookup first
+            let todayResult = previewDate ? null : await getTodayResult();
+
+            if (todayResult) {
+              // Successfully retrieved from server
+              hardMode = todayResult.hardMode;
+              firstTen = todayResult.firstTen;
+              resultArray = todayResult.answers;
+              submissionId = todayResult.submissionId;
+              await fetchAllCardData();
+              communityDataPromise = fetchCommunityData();
+              correctCount = resultArray.filter((item) => item).length;
+              resultToCopy = getResultEmojiString();
+              resultToCopy += ` ${correctCount}/10`;
+
+              let resultLine = `You have already played today's Asmrandle! Your score was ${correctCount}/10.`;
+
+              // Add speedy indicator if applicable
+              if (todayResult.elapsedSeconds !== null && todayResult.elapsedSeconds < 60) {
+                resultLine += ` Speedy! ${todayResult.elapsedSeconds.toFixed(1)} seconds!`;
+                resultToCopy += ` | 🏃🏻 ${todayResult.elapsedSeconds.toFixed(1)}sec`;
+              }
+
+              resultText.textContent = resultLine;
+              startCountdown();
+              resultToCopy += ` ${hardMode ? '| Hard Mode ' : ''}| ${dateStr} | https://asmrandle.com`;
+              gameArea.style.display = 'none';
+              result.style.display = 'block';
+              showCommunityResults();
+              showResultBreakdown();
+              return;
+            }
+
+            // Fall back to cookie-based lookup
+            const todayCookie = previewDate ? null : getCookie(`${dateStrSanatized}`);
+            if (todayCookie !== null) {
+              const cookieParts = todayCookie.split('|');
+              hardMode = cookieParts.includes('HM');
+              firstTen = cookieParts.includes('FT');
+              await fetchAllCardData();
+              communityDataPromise = fetchCommunityData();
+              resultArray = cookieParts[0].split(',').map((item) => item === 'true');
+              if (resultArray.length !== 10) {
+                resultArray = Array(10).fill(false);
+              }
+              correctCount = resultArray.filter((item) => item).length;
+              resultToCopy = getResultEmojiString();
+              resultToCopy += ` ${correctCount}/10`;
+              resultText.textContent = `You have already played today's Asmrandle! Your score was ${correctCount}/10.`;
+              startCountdown(); // Start the live countdown timer
+              resultToCopy += ` ${hardMode ? '| Hard Mode ' : ''}| ${dateStr} | https://asmrandle.com`;
+              gameArea.style.display = 'none';
+              result.style.display = 'block';
+              showCommunityResults();
+              showResultBreakdown();
+              return;
+            }
+          }
+          await fetchRound(0);
+          for (let i = 0; i < 10; i++) {
+            const dot = document.createElement('div');
+            dot.className = 'dot';
+            scoreboard.appendChild(dot);
+          }
+          gameStartTime = performance.now();
+          showNextPair();
+        } catch (error) {
+          console.error(error);
+          mainMenu.style.display = '';
+          document.getElementById('logo-container').classList.remove('is-playing');
+          document.getElementById('preview-date').disabled = false;
+          gameError.textContent =
+            selectedDate && error.status === 404
+              ? 'No daily run exists for that date.'
+              : 'Could not start the game. Please try again or reload the page.';
+        }
+      }
+
+      async function saveResults() {
+        if (previewDate) {
+          copyResultsBtn.style.display = 'none';
+          showResults();
+          return;
+        }
+        try {
+          const submissionKey = `submission-${dateStrSanatized}-${hardMode ? 1 : 0}-${resultArray.map(Number).join('')}`;
+          if (!submissionId) {
+            submissionId =
+              (gameType === 1 && sessionStorage.getItem(submissionKey)) || crypto.randomUUID();
+            if (gameType === 1) sessionStorage.setItem(submissionKey, submissionId);
+          }
+          const response = await api('/results', {
+            method: 'POST',
+            body: JSON.stringify({
+              mode: gameType === 1 ? 'daily' : 'practice',
+              date: dateStr,
+              hardMode,
+              answers: resultArray,
+              submissionId,
+              durationMs: gameDurationMs,
+              startedAt: gameStartedAt,
+            }),
+          });
+          if (gameType === 1) {
+            firstTen = response.firstTen;
+            communityDataPromise = fetchCommunityData();
+            copyResultsBtn.style.display = 'inline-block';
+            setCookie(
+              `${dateStrSanatized}`,
+              `${resultArray}|${correctCount}${hardMode ? '|HM' : ''}${firstTen ? '|FT' : ''}`,
+              30
+            ); // Set cookie for 30 days
+            sessionStorage.removeItem(submissionKey);
+            sessionStorage.removeItem(`submission-${dateStrSanatized}`);
+            showResults();
+          } else {
+            copyResultsBtn.style.display = 'none';
+            showResults();
+          }
+        } catch (error) {
+          console.error(error);
+          if (error.status === 409) {
+            showRetry(
+              'The daily challenge changed or this result conflicts with an earlier submission. Reload to continue.',
+              () => location.reload(),
+              'Reload'
+            );
+          } else {
+            showRetry('Could not save your results.', saveResults);
+          }
+        }
+      }
+
+      function showRetry(message, action, label = 'Retry') {
+        gameArea.innerHTML = '';
+        const text = document.createElement('p');
+        text.textContent = message;
+        const button = document.createElement('button');
+        button.textContent = label;
+        button.onclick = action;
+        gameArea.append(text, button);
+      }
+
+      function showResults() {
+        gameArea.style.display = 'none';
+        result.style.display = 'block';
+        if (previewDate) {
+          resultText.textContent = `${previewDate} preview | ${correctCount}/10 correct`;
+        } else if (gameType === 1) {
+          // Calculate elapsed time
+          let elapsedSeconds = null;
+          if (gameStartedAt) {
+            const startTime = new Date(gameStartedAt).getTime();
+            const endTime = new Date().getTime();
+            elapsedSeconds = (endTime - startTime) / 1000;
+          }
+
+          let resultLine = `${dateStr} | ${correctCount}/10 correct`;
+
+          // Add speedy score if under 60 seconds
+          if (elapsedSeconds !== null && elapsedSeconds < 60) {
+            resultLine += ` | 🏃🏻 ${elapsedSeconds.toFixed(1)}sec`;
+          }
+
+          resultText.textContent = resultLine;
+          startCountdown(); // Start the live countdown timer
+          resultToCopy = getResultEmojiString();
+          resultToCopy += ` ${correctCount}/10`;
+
+          // Add speedy indicator to copied score
+          if (elapsedSeconds !== null && elapsedSeconds < 60) {
+            resultToCopy += ` | 🏃🏻 ${elapsedSeconds.toFixed(1)}sec`;
+          }
+
+          resultToCopy += ` ${hardMode ? '| Hard Mode ' : ''}| ${dateStr} | https://asmrandle.com`;
+
+          showCommunityResults();
+
+          // Show speedy message if applicable
+          if (elapsedSeconds !== null && elapsedSeconds < 60) {
+            const speedyMsg = document.createElement('div');
+            speedyMsg.style.textAlign = 'center';
+            speedyMsg.style.marginTop = '1rem';
+            speedyMsg.style.marginBottom = '1rem';
+            speedyMsg.style.fontSize = '1.2em';
+            speedyMsg.textContent = `🏃🏻 Speedy! ${elapsedSeconds.toFixed(1)} seconds!`;
+            result.insertBefore(speedyMsg, result.querySelector('#community-results'));
+          }
+        } else {
+          resultText.textContent = `You got ${correctCount}/10 correct.`;
+        }
+        showResultBreakdown();
+      }
+
+      // Runs may assign a specific printing to a card; fall back to the default printing otherwise.
+      function cardImageUrl(card, useArt) {
+        const printing = card.printing ?? {};
+        return useArt ? (printing.artImg ?? card.artImg) : (printing.img ?? card.img);
+      }
+
+      function showNextPair() {
+        if (currentPair >= 10) {
+          saveResults();
+          return;
+        }
+
+        gameArea.innerHTML = '';
+        const card1 = cardData[currentPair * 2];
+        const card2 = cardData[currentPair * 2 + 1];
+
+        [card1, card2].forEach((card, i) => {
+          const div = document.createElement('div');
+          div.className = 'card';
+          const img = document.createElement('img');
+          img.src = cardImageUrl(card, hardMode);
+          div.appendChild(img);
+          if (hardMode) {
+            const overlay = document.createElement('div');
+            overlay.className = 'flavorOverlay';
+            overlay.textContent = `${card.flavorText}`;
+            div.appendChild(overlay);
+          }
+          div.onclick = () => handleChoice(i === 0 ? card1 : card2, i === 0 ? card2 : card1, div);
+          gameArea.appendChild(div);
+        });
+      }
+
+      async function copyToKeyboard() {
+        const copyError = document.getElementById('copy-error');
+        copyError.textContent = '';
+        copyToast.classList.remove('visible');
+        clearTimeout(copyToastTimeout);
+        try {
+          await navigator.clipboard.writeText(resultToCopy);
+        } catch (error) {
+          console.error('Failed to copy score:', error);
+          copyError.textContent = 'Could not copy your score. Please try again.';
+          return;
+        }
+        copyToast.textContent = 'Results Copied!';
+        copyToast.classList.add('visible');
+        copyToastTimeout = setTimeout(() => copyToast.classList.remove('visible'), 2000);
+        if (submissionId && gameType === 1) {
+          try {
+            await api('/results/' + submissionId + '/mark-copied', { method: 'POST' });
+          } catch (error) {
+            console.error('Failed to record copied score:', error);
+            copyError.textContent =
+              'Your score was copied, but sharing could not be recorded. Please try again.';
+          }
+        }
+      }
+
+      async function handleChoice(chosen, other, div) {
+        gameArea.querySelectorAll('.card').forEach((c) => (c.onclick = null));
+        const overlays = [];
+        const cards = document.querySelectorAll('.card');
+
+        cards.forEach((c, i) => {
+          const overlay = document.createElement('div');
+          overlay.className = 'overlay';
+          const isChosen =
+            (i === 0 && chosen === cardData[currentPair * 2]) ||
+            (i === 1 && chosen === cardData[currentPair * 2 + 1]);
+          const card = isChosen ? chosen : other;
+          const higherPopularity =
+            cardData[currentPair * 2].popularity > cardData[currentPair * 2 + 1].popularity;
+          const color =
+            (higherPopularity && card === cardData[currentPair * 2]) ||
+            (!higherPopularity && card === cardData[currentPair * 2 + 1])
+              ? 'rgba(0,128,0,0.6)'
+              : 'rgba(128,0,0,0.6)';
+          overlay.style.background = color;
+          overlay.textContent = `${floorToDigits(card.popularity, getDigitLength(card, cardData[currentPair * 2 + (i === 0 ? 1 : 0)]))}%`;
+          c.appendChild(overlay);
+          overlays.push(overlay);
+        });
+
+        const correct = chosen.popularity >= other.popularity;
+        scoreboard.children[currentPair].style.background = correct ? '#63a452' : '#af1b02';
+        if (correct) {
+          correctCount++;
+          resultToCopy += '🟩';
+          resultArray[currentPair] = true;
+        } else {
+          resultToCopy += '🟥';
+          resultArray[currentPair] = false;
+        }
+
+        currentPair++;
+        if (currentPair === 10) {
+          gameDurationMs = Math.min(Math.floor(performance.now() - gameStartTime), 2147483647);
+        }
+        const startWait = Date.now();
+        const next = async () => {
+          try {
+            if (currentPair < 10) await fetchRound(currentPair);
+            const elapsed = Date.now() - startWait;
+            const displayTime =
+              fastModeAvailable && document.getElementById('fast-mode').checked ? 200 : 2800;
+            setTimeout(
+              () => {
+                overlays.forEach((o) => o.remove());
+                showNextPair();
+              },
+              Math.max(displayTime - elapsed, 0)
+            );
+          } catch (error) {
+            console.error(error);
+            showRetry('Could not load the next cards.', next);
+          }
+        };
+        await next();
+      }
+    </script>
+  </body>
 </html>
-
-
-
