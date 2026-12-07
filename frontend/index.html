@@ -729,6 +729,19 @@
           gap: 6px;
         }
       }
+
+      /* Scale the desktop layout only when both dimensions have room for it. */
+      @media (min-width: 2400px) and (min-height: 1250px) {
+        html {
+          zoom: 1.333333;
+        }
+      }
+
+      @media (min-width: 3600px) and (min-height: 1900px) {
+        html {
+          zoom: 2;
+        }
+      }
     </style>
 
     <!-- Structured Data for SEO -->

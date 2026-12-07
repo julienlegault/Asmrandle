@@ -13,7 +13,8 @@
     "format:check": "prettier --check \"**/*.{js,jsx,ts,tsx,json,css,html,yml,yaml}\" --ignore-path .prettierignore"
   },
   "devDependencies": {
-    "@playwright/test": "^1.56.1"
+    "@playwright/test": "^1.56.1",
+    "prettier": "3.10.2"
   },
   "keywords": [
     "magic-the-gathering",
