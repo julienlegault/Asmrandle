@@ -518,8 +518,8 @@
       }
 
       /* Community results styles with sliding animation */
-      #community-results {
-        display: none;
+      #community-results,
+      #score-history {
         margin: 30px auto;
         max-width: 600px;
         background: rgba(255, 255, 255, 0.1);
@@ -527,11 +527,24 @@
         overflow: hidden;
       }
 
+      #community-results {
+        display: none;
+      }
+
       .community-header {
         display: flex;
         align-items: center;
         justify-content: space-between;
+        box-sizing: border-box;
+        width: 100%;
         padding: 15px;
+        margin: 0;
+        border: 0;
+        border-radius: 0;
+        background: transparent;
+        color: white;
+        font: inherit;
+        text-align: left;
         cursor: pointer;
         transition: background-color 0.3s ease;
         user-select: none;
@@ -541,10 +554,11 @@
         background: rgba(255, 255, 255, 0.05);
       }
 
-      .community-header h4 {
+      .dropdown-title {
         margin: 0;
         color: #ffffff;
         font-size: 1.3em;
+        font-weight: bold;
       }
 
       .toggle-arrow {
@@ -557,39 +571,23 @@
         transform: rotate(90deg);
       }
 
-      .community-content {
-        max-height: 0;
+      .dropdown-content {
+        display: grid;
+        grid-template-rows: 0fr;
+        transition: grid-template-rows 0.4s ease-out;
+      }
+
+      .dropdown-content.expanded {
+        grid-template-rows: 1fr;
+      }
+
+      .dropdown-content-body {
+        min-height: 0;
         overflow: hidden;
-        transition: max-height 0.4s ease-out;
         padding: 0 15px;
       }
 
-      .community-content.expanded {
-        max-height: 500px;
-        padding: 0 15px 15px;
-      }
-
-      #score-history {
-        margin: 30px auto;
-        max-width: 600px;
-        background: rgba(255, 255, 255, 0.1);
-        border-radius: 12px;
-        overflow: hidden;
-      }
-
-      .history-header {
-        width: 100%;
-        margin: 0;
-        border: 0;
-        background: transparent;
-        color: white;
-        font: inherit;
-        font-size: 1.3em;
-        font-weight: bold;
-        text-align: left;
-      }
-
-      .history-content {
+      .dropdown-content.expanded > .dropdown-content-body {
         padding: 0 15px 15px;
       }
 
@@ -628,6 +626,12 @@
 
       .history-chart .history-emoji {
         font-size: 18px;
+        -webkit-user-select: none;
+        user-select: none;
+      }
+
+      .history-average {
+        text-align: center;
       }
 
       .history-scroll-hint {
@@ -771,11 +775,11 @@
           padding: 12px;
         }
 
-        .community-header h4 {
+        .dropdown-title {
           font-size: 1.1em;
         }
 
-        .community-content.expanded {
+        .dropdown-content.expanded > .dropdown-content-body {
           padding: 0 12px 12px;
         }
         .bar-label {
@@ -892,20 +896,23 @@
       <div id="score-history">
         <button
           type="button"
-          class="community-header history-header"
+          class="community-header"
           id="history-toggle"
           aria-expanded="false"
           aria-controls="history-content"
         >
-          <span>Your Score History</span><span class="toggle-arrow" aria-hidden="true">▶</span>
+          <span class="dropdown-title">Your Score History</span
+          ><span class="toggle-arrow" aria-hidden="true">▶</span>
         </button>
-        <div id="history-content" class="history-content" hidden>
-          <div class="history-legend">
-            <span><span class="history-swatch legend-normal"></span>Normal plays</span>
-            <span><span class="history-swatch legend-hard"></span>Hard mode plays</span>
+        <div id="history-content" class="dropdown-content" inert>
+          <div class="dropdown-content-body">
+            <div class="history-legend">
+              <span><span class="history-swatch legend-normal"></span>Normal plays</span>
+              <span><span class="history-swatch legend-hard"></span>Hard mode plays</span>
+            </div>
+            <div id="history-status" role="status" aria-live="polite"></div>
+            <div id="history-graph"></div>
           </div>
-          <div id="history-status" role="status" aria-live="polite"></div>
-          <div id="history-graph"></div>
         </div>
       </div>
       <div id="result-breakdown"></div>
@@ -1043,7 +1050,8 @@
         const expanded = historyToggle.getAttribute('aria-expanded') !== 'true';
         historyToggle.setAttribute('aria-expanded', String(expanded));
         historyToggle.querySelector('.toggle-arrow').classList.toggle('expanded', expanded);
-        historyContent.hidden = !expanded;
+        historyContent.classList.toggle('expanded', expanded);
+        historyContent.inert = !expanded;
         const request = ++historyRequest;
         if (!expanded) return;
 
@@ -1168,13 +1176,16 @@
                 'data-date': point.date,
               },
               marker
-            );
+            ).appendChild(document.createElementNS(svgNS, 'title')).textContent = point.description;
           }
         }
         const scroll = document.createElement('div');
         scroll.className = 'history-scroll';
         scroll.appendChild(svg);
-        historyGraph.replaceChildren(hint, scroll);
+        const average = document.createElement('p');
+        average.className = 'history-average';
+        average.textContent = `Average score: ${(points.reduce((sum, point) => sum + point.score, 0) / points.length).toFixed(1)}`;
+        historyGraph.replaceChildren(hint, scroll, average);
         scroll.scrollLeft = scroll.scrollWidth;
       }
 
@@ -1412,15 +1423,20 @@
           }
 
           // Create header with toggle functionality
-          const header = document.createElement('div');
+          const header = document.createElement('button');
+          header.type = 'button';
           header.className = 'community-header';
+          header.setAttribute('aria-expanded', 'false');
+          header.setAttribute('aria-controls', 'community-content');
           header.onclick = toggleCommunityResults;
 
-          const title = document.createElement('h4');
+          const title = document.createElement('span');
+          title.className = 'dropdown-title';
           title.textContent = "Today's Community Results";
 
           const arrow = document.createElement('span');
           arrow.className = 'toggle-arrow';
+          arrow.setAttribute('aria-hidden', 'true');
           arrow.textContent = '▶';
 
           header.appendChild(title);
@@ -1429,8 +1445,12 @@
 
           // Create content container
           const content = document.createElement('div');
-          content.className = 'community-content';
+          content.className = 'community-content dropdown-content';
           content.id = 'community-content';
+          content.inert = true;
+          const contentBody = document.createElement('div');
+          contentBody.className = 'dropdown-content-body';
+          content.appendChild(contentBody);
 
           // Find max count for scaling bars (total of normal + hard mode)
           const totalCounts = counts.map((count, i) => (count || 0) + (hardModeCounts[i] || 0));
@@ -1527,9 +1547,9 @@
           legend.appendChild(hardLegend);
           legend.appendChild(userLegend);
 
-          content.appendChild(legend);
+          contentBody.appendChild(legend);
 
-          content.appendChild(barGraph);
+          contentBody.appendChild(barGraph);
 
           // Add total players count
           const totalDiv = document.createElement('div');
@@ -1539,7 +1559,7 @@
             betterThan += (counts[i] || 0) + (hardModeCounts[i] || 0);
           }
           totalDiv.textContent = `Total players today: ${totalPlayers} | You scored better than ${((betterThan / totalPlayers) * 100).toFixed(2)}% of players`;
-          content.appendChild(totalDiv);
+          contentBody.appendChild(totalDiv);
 
           // Append content to community results
           communityResults.appendChild(content);
@@ -1578,16 +1598,14 @@
 
       function toggleCommunityResults() {
         const content = document.getElementById('community-content');
-        const arrow = document.querySelector('.toggle-arrow');
+        const header = document.querySelector('#community-results .community-header');
 
-        if (content && arrow) {
-          if (content.classList.contains('expanded')) {
-            content.classList.remove('expanded');
-            arrow.classList.remove('expanded');
-          } else {
-            content.classList.add('expanded');
-            arrow.classList.add('expanded');
-          }
+        if (content && header) {
+          const expanded = !content.classList.contains('expanded');
+          content.classList.toggle('expanded', expanded);
+          content.inert = !expanded;
+          header.setAttribute('aria-expanded', String(expanded));
+          header.querySelector('.toggle-arrow').classList.toggle('expanded', expanded);
         }
       }
 

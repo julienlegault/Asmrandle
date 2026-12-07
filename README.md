@@ -53,15 +53,16 @@ stored in MySQL; historical CounterAPI counts are not automatically imported.
 Daily-result cookies created before this migration cannot reproduce the old
 client-generated puzzle.
 
-On the results page, open **Your Score History** to load the last 30 game
-days for this browser. The graph omits practice runs, breaks lines on unplayed
-days, and marks regular runs in blue and hard mode in orange. ✨ marks the
-day's first perfect score and 🏃🏻 marks a speedy run; both appear when
-applicable. Scroll the graph horizontally and use the score list for details.
+On the results page, **Your Score History** shows the last 30 game days for
+this browser. The graph omits practice runs, breaks lines on unplayed days,
+and marks normal runs in green and hard mode in red. ✨ marks the day's first
+perfect score and 🏃🏻 marks a speedy run; both appear when applicable. Hover
+over a point or its emoji for details. The average includes every recorded
+daily score in that period. On mobile, scroll the graph horizontally.
 
 ### Score history API
 
-`GET /api/results/history` loads history on demand. Send the same
+`GET /api/results/history` loads history in the background on the results page. Send the same
 `X-Device-ID` used to submit scores; a missing or invalid ID returns 404.
 The response is `{"startDate":"2026-02-14","endDate":"2026-03-15",
 "results":[{"date":"2026-03-15","score":10,

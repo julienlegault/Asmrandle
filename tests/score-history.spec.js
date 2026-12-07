@@ -128,13 +128,28 @@ test('history shows daily points, gaps, modes and both special markers', async (
     await expect(page.locator('rect.history-marker')).toHaveCount(0);
     expect(await page.locator('.history-emoji').evaluateAll(nodes => nodes.map(node => node.firstChild.textContent)))
         .toEqual(['✨', '🏃🏻', '✨🏃🏻']);
+    expect(await page.locator('.history-scroll').evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
+    expect(await page.locator('.history-scroll').evaluate(el => el.scrollLeft)).toBeGreaterThan(0);
     for (const date of ['2026-02-15', '2026-02-17', '2026-02-18']) {
         const dot = page.locator(`circle.history-marker[data-date="${date}"]`).first();
         const emoji = page.locator(`.history-emoji[data-date="${date}"]`);
         const dotBox = await dot.boundingBox();
         const emojiBox = await emoji.boundingBox();
         expect(emojiBox.y + emojiBox.height).toBeLessThan(dotBox.y);
+        await emoji.hover();
+        await expect(emoji).toHaveCSS('user-select', 'none');
+        await expect(emoji.locator('title')).toHaveText(await dot.locator('title').textContent());
     }
+    const emojiBox = await page.locator('.history-emoji').last().boundingBox();
+    await page.evaluate(() => window.getSelection().removeAllRanges());
+    await page.mouse.move(emojiBox.x + 2, emojiBox.y + emojiBox.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(emojiBox.x + emojiBox.width - 2, emojiBox.y + emojiBox.height / 2, { steps: 5 });
+    await page.mouse.up();
+    expect(await page.evaluate(() => window.getSelection().toString())).toBe('');
+    await expect(page.locator('.history-average')).toHaveText('Average score: 7.8');
+    await expect(page.locator('.history-average')).toHaveCSS('text-align', 'center');
+    await expect(page.locator('.history-scroll + .history-average')).toHaveCount(1);
     await expect(page.locator('#history-graph details')).toHaveCount(0);
     await expect(page.getByText('View scores as a list')).toHaveCount(0);
     await expect(page.locator('.history-chart')).toHaveAttribute('aria-label', /2026-02-18: 6\/10, regular, speed not recorded/);
@@ -144,10 +159,23 @@ test('history shows daily points, gaps, modes and both special markers', async (
         const communityColor = await page.locator(`#community-results .legend-${mode}`).evaluate(el => getComputedStyle(el).backgroundImage);
         expect(historyColor).toBe(communityColor);
     }
-    expect(await page.locator('.history-scroll').evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
-    expect(await page.locator('.history-scroll').evaluate(el => el.scrollLeft)).toBeGreaterThan(0);
     await toggle.click();
     await expect(page.locator('#history-content')).toBeHidden();
+});
+
+test('history averages all recorded plays and rounds to one decimal', async ({ page }) => {
+    await page.route('**/api/results/history', route => route.fulfill({ json: {
+        startDate: '2026-02-14', endDate: '2026-03-15',
+        results: [
+            { date: '2026-02-14', score: 0, hardMode: false, firstTen: false, speedy: null },
+            { date: '2026-03-15', score: 1, hardMode: false, firstTen: false, speedy: false },
+            { date: '2026-03-15', score: 1, hardMode: true, firstTen: false, speedy: true },
+        ],
+    } }));
+    await page.goto(url);
+    await page.click('#start-daily');
+    await page.click('#history-toggle');
+    await expect(page.locator('.history-average')).toHaveText('Average score: 0.7');
 });
 
 test('history fits larger screens without a horizontal scrollbar', async ({ page }) => {
@@ -172,6 +200,116 @@ test('history fits larger screens without a horizontal scrollbar', async ({ page
     expect(await page.locator('.history-scroll').evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
 });
 
+test('community and history dropdowns share responsive headers and independent keyboard controls', async ({ page }) => {
+    await page.route('**/api/results/history', route => route.fulfill({ json: {
+        startDate: '2026-02-14', endDate: '2026-03-15', results: [],
+    } }));
+    await page.goto(url);
+    await page.click('#start-daily');
+    const community = page.getByRole('button', { name: "Today's Community Results" });
+    const history = page.getByRole('button', { name: 'Your Score History' });
+    await expect(community).toBeVisible();
+    await expect(history).toBeVisible();
+    for (const [width, height] of [[320, 800], [550, 800], [551, 800], [1024, 800], [2400, 1250], [3840, 2160]]) {
+        await page.setViewportSize({ width, height });
+        const styles = await page.evaluate(() => {
+            const read = selector => {
+                const button = document.querySelector(selector);
+                const title = button.querySelector('.dropdown-title');
+                const arrow = button.querySelector('.toggle-arrow');
+                const buttonRect = button.getBoundingClientRect();
+                const arrowRect = arrow.getBoundingClientRect();
+                const select = (el, properties) => {
+                    const style = getComputedStyle(el);
+                    return properties.map(property => style.getPropertyValue(property));
+                };
+                return {
+                    structure: [button.tagName, ...Array.from(button.children, child => `${child.tagName}.${child.className}`)],
+                    button: select(button, ['width', 'height', 'padding', 'margin', 'border', 'border-radius', 'font-family', 'font-size', 'background-color']),
+                    title: select(title, ['font-family', 'font-size', 'font-weight', 'line-height', 'color']),
+                    arrow: select(arrow, ['font-size', 'font-weight', 'color']),
+                    arrowFits: arrowRect.left >= buttonRect.left && arrowRect.right <= buttonRect.right,
+                };
+            };
+            return [read('#community-results .community-header'), read('#history-toggle')];
+        });
+        expect(styles[0]).toEqual(styles[1]);
+        expect(styles[0].arrowFits).toBe(true);
+    }
+
+    await community.hover();
+    await expect(community).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.05)');
+    await history.hover();
+    await expect(history).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.05)');
+    await expect(community).toHaveAttribute('aria-controls', 'community-content');
+    await expect(history).toHaveAttribute('aria-controls', 'history-content');
+    await community.focus();
+    await page.keyboard.press('Enter');
+    await expect(community).toHaveAttribute('aria-expanded', 'true');
+    await expect(history).toHaveAttribute('aria-expanded', 'false');
+    await expect(community.locator('.toggle-arrow')).toHaveClass(/expanded/);
+    await expect(history.locator('.toggle-arrow')).not.toHaveClass(/expanded/);
+    await history.focus();
+    await page.keyboard.press('Space');
+    await expect(history).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.locator('#history-content')).toBeVisible();
+    await community.focus();
+    await page.keyboard.press('Enter');
+    await expect(community).toHaveAttribute('aria-expanded', 'false');
+    await expect(history).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.locator('#history-content')).toBeVisible();
+});
+
+test('both dropdowns animate open and closed, including history loaded after opening', async ({ page }) => {
+    let release;
+    const blocked = new Promise(resolve => { release = resolve; });
+    await page.route('**/api/results/history', async route => {
+        await blocked;
+        return route.fulfill({ json: {
+            startDate: '2026-02-14', endDate: '2026-03-15',
+            results: [{ date: '2026-03-15', score: 9, hardMode: false, firstTen: false, speedy: false }],
+        } });
+    });
+    await page.goto(url);
+    await page.click('#start-daily');
+    await expect(page.getByRole('button', { name: "Today's Community Results" })).toBeVisible();
+
+    const toggleAndMeasure = () => page.evaluate(async () => {
+        const content = [document.querySelector('#community-content'), document.querySelector('#history-content')];
+        document.querySelector('#community-results .community-header').click();
+        document.querySelector('#history-toggle').click();
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        return content.map(element => {
+            const animation = element.getAnimations().find(item => item.transitionProperty === 'grid-template-rows');
+            return animation ? {
+                property: animation.transitionProperty,
+                duration: animation.effect.getTiming().duration,
+                easing: animation.effect.getTiming().easing,
+                state: animation.playState,
+            } : null;
+        });
+    });
+    const opening = await toggleAndMeasure();
+    expect(opening[0]).toEqual(opening[1]);
+    expect(opening[0]).toMatchObject({ property: 'grid-template-rows', duration: 400, state: 'running' });
+    await page.locator('#history-content').evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
+    await expect(page.locator('#history-status')).toContainText('Loading');
+    release();
+    await expect(page.locator('.history-average')).toHaveText('Average score: 9.0');
+    await page.locator('#history-graph').evaluate(el => {
+        const tallContent = document.createElement('div');
+        tallContent.style.height = '700px';
+        el.appendChild(tallContent);
+    });
+    await expect.poll(() => page.locator('#history-content').evaluate(el => el.clientHeight)).toBeGreaterThan(700);
+    const closing = await toggleAndMeasure();
+    expect(closing[0]).toEqual(closing[1]);
+    expect(closing[0]).toMatchObject({ property: 'grid-template-rows', duration: 400, state: 'running' });
+    await expect(page.locator('#community-content')).toHaveAttribute('inert', '');
+    await expect(page.locator('#history-content')).toHaveAttribute('inert', '');
+    await expect(page.locator('#history-content')).toBeHidden();
+});
+
 test('history reports errors, retries and handles an empty history', async ({ page }) => {
     let requests = 0;
     await page.route('**/api/results/history', route => {
@@ -188,6 +326,7 @@ test('history reports errors, retries and handles an empty history', async ({ pa
     await page.click('#history-toggle');
     await expect(page.locator('#history-status')).toContainText('No daily scores');
     await expect(page.locator('.history-marker')).toHaveCount(0);
+    await expect(page.locator('.history-average')).toHaveCount(0);
     expect(requests).toBe(2);
 });
 
@@ -232,6 +371,7 @@ test('an existing valid device ID is preserved for score history', async ({ page
     await page.click('#start-daily');
     await page.click('#history-toggle');
     await expect(page.locator('.history-marker')).toHaveCount(1);
+    await expect(page.locator('.history-average')).toHaveText('Average score: 9.0');
     expect(historyDevice).toBe(device);
     expect(await page.evaluate(() => localStorage.getItem('deviceId'))).toBe(device);
 });
