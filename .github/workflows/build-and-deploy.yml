@@ -30,8 +30,12 @@ jobs:
           node-version: '20'
           cache: npm
       - run: composer install --working-dir=backend --no-interaction --prefer-dist
+      - name: Check PHP code formatting with Pint
+        run: php backend/vendor/bin/pint --test --ansi
       - run: php backend/vendor/bin/phpunit --configuration backend/phpunit.xml
       - run: npm ci
+      - name: Check JavaScript/CSS formatting with Prettier
+        run: npm run format:check
       - run: npx playwright install --with-deps chromium
       - name: Start test application
         run: |

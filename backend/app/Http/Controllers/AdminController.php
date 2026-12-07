@@ -21,6 +21,7 @@ use Symfony\Component\HttpFoundation\Response;
 class AdminController extends Controller
 {
     private const LOGOS = ['standard' => 'Standard', 'pride' => 'Pride'];
+
     private const COMPLETED_GAMES_OFFSET = 17966;
 
     public function loginForm(): Response
@@ -64,7 +65,7 @@ class AdminController extends Controller
     public function dashboard(Request $request, GameService $games): Response
     {
         $gameDate = $games->gameDate();
-        
+
         // Allow viewing historical dates via query parameter
         $viewDate = $request->query('date');
         if ($viewDate) {
@@ -79,14 +80,14 @@ class AdminController extends Controller
             }
         }
         $date = $viewDate ?? $gameDate;
-        
+
         $start = Carbon::parse($date, 'UTC')->addHours(6);
         $end = $start->copy()->addDay();
         $results = DB::table('game_results')->where('date', $date)->get();
-        
+
         $practiceToday = DB::table('practice_plays')->where('created_at', '>=', $start)
             ->where('created_at', '<', $end)->count();
-        
+
         $totalGames = DB::table('game_results')->count() + DB::table('practice_plays')->count() + self::COMPLETED_GAMES_OFFSET;
         $totalScoresShared = DB::table('game_results')->where('score_copied', true)->count();
         $allTimeDurations = $this->getDurationStats(DB::table('game_results'), DB::table('practice_plays'));

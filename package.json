@@ -8,10 +8,13 @@
     "test:debug": "playwright test --debug",
     "test:headed": "playwright test --headed",
     "test:ui": "playwright test --ui",
-    "update-cards": "php backend/artisan cards:import --seed-random"
+    "update-cards": "php backend/artisan cards:import --seed-random",
+    "format": "prettier --write \"**/*.{js,jsx,ts,tsx,json,css,html,yml,yaml}\" --ignore-path .prettierignore",
+    "format:check": "prettier --check \"**/*.{js,jsx,ts,tsx,json,css,html,yml,yaml}\" --ignore-path .prettierignore"
   },
   "devDependencies": {
-    "@playwright/test": "^1.56.1"
+    "@playwright/test": "^1.56.1",
+    "prettier": "3.10.2"
   },
   "keywords": [
     "magic-the-gathering",

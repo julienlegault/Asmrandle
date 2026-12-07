@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use Database\Seeders\BrowserTestSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -21,7 +22,7 @@ class CodespaceSeederTest extends TestCase
         $this->assertEquals('2026-11-23', $gameDate);
 
         // Seed cards first, then seeder
-        $this->seed(\Database\Seeders\BrowserTestSeeder::class);
+        $this->seed(BrowserTestSeeder::class);
 
         // Get records for a seeded date from a week ago (not today, since today is excluded)
         // A week ago's game date would be 2026-11-16
@@ -42,7 +43,7 @@ class CodespaceSeederTest extends TestCase
         foreach ($records as $record) {
             $timestampStr = $record->created_at;
             // Simple string comparison for timestamps
-            $this->assertGreaterThanOrEqual($dayStartStr, $timestampStr, 
+            $this->assertGreaterThanOrEqual($dayStartStr, $timestampStr,
                 "Timestamp {$timestampStr} should be >= {$dayStartStr}");
             $this->assertLessThan($dayEndStr, $timestampStr,
                 "Timestamp {$timestampStr} should be < {$dayEndStr}");
@@ -74,7 +75,7 @@ class CodespaceSeederTest extends TestCase
         Carbon::setTestNow('2026-11-23 15:30:00 UTC');
 
         // Seed cards first, then seeder
-        $this->seed(\Database\Seeders\BrowserTestSeeder::class);
+        $this->seed(BrowserTestSeeder::class);
 
         // Current gameDate is 2026-11-23 (since 15:30 >= 06:00)
         $currentGameDate = Carbon::now('UTC')->subHours(6)->toDateString();
@@ -85,7 +86,7 @@ class CodespaceSeederTest extends TestCase
             ->where('date', $currentGameDate)
             ->count();
 
-        $this->assertEquals(0, $currentRecords, 
+        $this->assertEquals(0, $currentRecords,
             'No data should be seeded for the current game day');
     }
 
@@ -94,7 +95,7 @@ class CodespaceSeederTest extends TestCase
         Carbon::setTestNow('2026-11-23 06:00:00 UTC');
 
         // Seed cards first, then seeder
-        $this->seed(\Database\Seeders\BrowserTestSeeder::class);
+        $this->seed(BrowserTestSeeder::class);
 
         // Count distinct dates in seeded data
         $distinctDates = DB::table('game_results')
@@ -110,7 +111,7 @@ class CodespaceSeederTest extends TestCase
         Carbon::setTestNow('2026-11-23 06:00:00 UTC');
 
         // Seed cards first, then seeder
-        $this->seed(\Database\Seeders\BrowserTestSeeder::class);
+        $this->seed(BrowserTestSeeder::class);
 
         // Get count per date
         $countsPerDay = DB::table('game_results')
@@ -127,5 +128,3 @@ class CodespaceSeederTest extends TestCase
         $this->assertLessThan(80, $averageCount);
     }
 }
-
-

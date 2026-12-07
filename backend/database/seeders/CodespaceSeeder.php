@@ -21,6 +21,7 @@ class CodespaceSeeder extends Seeder
         // Only run in development environments (codespace or local testing)
         if (! app()->environment(['local', 'testing']) && env('CODESPACES') !== 'true') {
             $this->command->warn('Skipping CodespaceSeeder - only runs in local or testing environments with CODESPACES=true');
+
             return;
         }
 
@@ -39,6 +40,7 @@ class CodespaceSeeder extends Seeder
 
         if ($existing) {
             $this->command->info('Admin account already exists, skipping creation.');
+
             return;
         }
 
@@ -58,6 +60,7 @@ class CodespaceSeeder extends Seeder
 
         if ($existingCount > 0) {
             $this->command->info("Game results already seeded ({$existingCount} records), skipping.");
+
             return;
         }
 
@@ -79,7 +82,7 @@ class CodespaceSeeder extends Seeder
         // Seed approximately 75 results per day for the past 364 days, excluding the current game day
         // This ensures today's runs are created fresh by real users, while providing comprehensive
         // historical data (364 days) for features like viewing previous day runs and statistics.
-        // 
+        //
         // Important: Game days run from 06:00 UTC to 05:59 UTC the next day.
         // For a game date like "2026-11-23", records should have created_at between:
         // 2026-11-23 06:00:00 UTC and 2026-11-24 05:59:59 UTC
@@ -87,10 +90,10 @@ class CodespaceSeeder extends Seeder
             // Calculate the game date for this iteration
             // Create a fresh copy each time to avoid mutation
             $gameDate = Carbon::parse($todayGameDate, 'UTC')->copy()->subDays($daysAgo)->toDateString();
-            
+
             // Create daily challenge with card selection if it doesn't exist
             $existing = DB::table('daily_challenges')->where('date', $gameDate)->first();
-            if (!$existing) {
+            if (! $existing) {
                 // Select 20 random cards for this day's challenge
                 $cards = $gameService->selectCards($gameDate);
                 DB::table('daily_challenges')->insert([
@@ -102,7 +105,7 @@ class CodespaceSeeder extends Seeder
                     'updated_at' => now(),
                 ]);
             }
-            
+
             // Calculate the UTC time window for this game date
             // Game dates run from 06:00 UTC to 05:59:59 UTC the next day
             $dayStart = Carbon::parse($gameDate, 'UTC')->addHours(6);
@@ -168,7 +171,7 @@ class CodespaceSeeder extends Seeder
         $this->command->getOutput()->newLine();
         $totalInserted = DB::table('game_results')->count();
         $this->command->info("✓ Seeded {$totalInserted} game results (~75 per day for past 364 days, excluding today)");
-        
+
         $dailyChallengesCount = DB::table('daily_challenges')->where('seeded', true)->count();
         $this->command->info("✓ Seeded {$dailyChallengesCount} daily challenges with card selections (one per historical day)");
     }

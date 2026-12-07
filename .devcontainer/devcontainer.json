@@ -18,11 +18,7 @@
   },
   "customizations": {
     "vscode": {
-      "extensions": [
-        "ms-playwright.playwright",
-        "esbenp.prettier-vscode",
-        "dbaeumer.vscode-eslint"
-      ]
+      "extensions": ["ms-playwright.playwright", "esbenp.prettier-vscode", "dbaeumer.vscode-eslint"]
     }
   },
   "postCreateCommand": "bash .devcontainer/post-create.sh",
