@@ -176,6 +176,31 @@ Route::middleware('throttle:120,1')->group(function () {
         return ['success' => true];
     });
 
+    Route::get('/results/history', function (Request $request, GameService $games, DeviceService $deviceService) {
+        $deviceId = $deviceService->getDeviceId($request);
+        abort_unless($deviceId, 404, 'No device ID provided.');
+
+        $endDate = $games->gameDate();
+        $startDate = Carbon::parse($endDate, 'UTC')->subDays(29)->toDateString();
+        $results = DB::table('game_results')
+            ->where('device_id', $deviceId)
+            ->whereBetween('date', [$startDate, $endDate])
+            ->orderBy('date')
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->get(['date', 'score', 'hard_mode', 'first_ten', 'duration_ms'])
+            ->map(fn ($result) => [
+                'date' => $result->date,
+                'score' => (int) $result->score,
+                'hardMode' => (bool) $result->hard_mode,
+                'firstTen' => (bool) $result->first_ten,
+                'speedy' => $result->duration_ms === null ? null : $result->duration_ms < 60000,
+            ]);
+
+        return response()->json(['startDate' => $startDate, 'endDate' => $endDate, 'results' => $results])
+            ->header('Cache-Control', 'no-store');
+    });
+
     Route::get('/results/today', function (Request $request, GameService $games, DeviceService $deviceService) {
         $deviceId = $deviceService->getDeviceId($request);
         abort_unless($deviceId, 404, 'No device ID provided.');
@@ -186,6 +211,9 @@ Route::middleware('throttle:120,1')->group(function () {
             ->first();
 
         abort_unless($result, 404, 'No result found for today on this device.');
+
+        $cards = DB::table('daily_challenges')->where('date', $result->date)->value('cards');
+        abort_if($cards === null, 500, 'The completed daily challenge is unavailable.');
 
         $elapsedSeconds = null;
         if ($result->started_at && $result->created_at) {
@@ -203,6 +231,7 @@ Route::middleware('throttle:120,1')->group(function () {
             'submissionId' => $result->submission_id,
             'date' => $result->date,
             'elapsedSeconds' => $elapsedSeconds,
+            'cards' => json_decode($cards, true, flags: JSON_THROW_ON_ERROR),
         ];
     });
 

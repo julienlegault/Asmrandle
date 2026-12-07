@@ -45,12 +45,38 @@ browser test seeder must never be used for production data.
   double-faced cards to existing EDHRec pages; it is not served to browsers.
 
 The API persists one snapshot of 20 cards per daily challenge, and returns
-only the current pair. The challenge and community statistics roll over at
-06:00 UTC. Each press of Practice selects a new random snapshot of 20 eligible
+one pair per round during play. A completed daily result retrieved by device ID
+also includes the full snapshot for the results page. The challenge and
+community statistics roll over at 06:00 UTC. Each press of Practice selects a new random snapshot of 20 eligible
 cards without replacement; the snapshot stays fixed for that game. Community results are
 stored in MySQL; historical CounterAPI counts are not automatically imported.
 Daily-result cookies created before this migration cannot reproduce the old
 client-generated puzzle.
+
+On the results page, **Your Score History** shows the last 30 game days for
+this browser. The graph omits practice runs, breaks lines on unplayed days,
+and marks normal runs in green and hard mode in red. ✨ marks the day's first
+perfect score and 🏃🏻 marks a speedy run; both appear when applicable. Hover
+over a point or its emoji for details. The average includes every recorded
+daily score in that period. On mobile, scroll the graph horizontally.
+
+### Score history API
+
+`GET /api/results/history` loads history in the background on the results page. Send the same
+`X-Device-ID` used to submit scores; a missing or invalid ID returns 404.
+The response is `{"startDate":"2026-02-14","endDate":"2026-03-15",
+"results":[{"date":"2026-03-15","score":10,
+"hardMode":false,"firstTen":true,"speedy":true}]}`, ordered by game date
+and completion time (with insertion order breaking ties). It includes every
+recorded daily result for that ID from the current game date and preceding
+29 game dates, with no points for unplayed days. The game date rolls over at
+06:00 UTC. `firstTen` marks the first perfect score of the day; `speedy`
+means under 60 seconds and is `null` when the duration was not recorded.
+Practice scores and older results without a device ID cannot be included.
+Invalid stored device IDs are replaced automatically; results previously saved
+without a valid ID cannot be associated with the replacement.
+The ID is a client-generated identifier, not authentication: anyone who knows
+it can request its history. Responses are not cached.
 
 ## Admin dashboard
 
@@ -113,11 +139,11 @@ authorization or clarify the applicable terms with EDHREC first.
 The web container does not import or refresh card data. Run these commands in
 separate Cloud Run Jobs:
 
-| Job | Artisan arguments | Cloud Scheduler frequency (UTC) |
-| --- | --- | --- |
-| Database migration | `migrate --force` | Manual only |
-| Scryfall import | `cards:import` | `0 2 1 * *` (monthly, 1st at 02:00) |
-| Full EDHREC refresh | `cards:refresh-edhrec` | `0 7 * * 0` (Sunday at 07:00) |
+| Job                    | Artisan arguments                | Cloud Scheduler frequency (UTC)          |
+| ---------------------- | -------------------------------- | ---------------------------------------- |
+| Database migration     | `migrate --force`                | Manual only                              |
+| Scryfall import        | `cards:import`                   | `0 2 1 * *` (monthly, 1st at 02:00)      |
+| Full EDHREC refresh    | `cards:refresh-edhrec`           | `0 7 * * 0` (Sunday at 07:00)            |
 | Partial EDHREC refresh | `cards:refresh-edhrec --partial` | `0 7 * * 1-6` (Monday-Saturday at 07:00) |
 
 The partial job randomly selects up to 5% of the total legal catalog (rounded

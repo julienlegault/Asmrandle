@@ -866,13 +866,13 @@ test.describe('Asmrandle E2E Tests', () => {
     const hardPlayers = after.hardModeCounts.reduce((sum, count) => sum + count, 0);
     const expected = `${Math.min(100, ((after.questions[1][0] / hardPlayers) * 100).toFixed(1))}% of hard mode players got this question correct`;
     await expect(page.locator('.question-correct-pct').first()).toHaveText(expected);
-    await page.click('.community-header');
+    await page.click('#community-results .community-header');
     await expect(page.locator('.bar-item').nth(10).locator('.bar-fill-hard-user')).toBeVisible();
 
     await page.reload();
     await page.click('#start-daily');
     await expect(page.locator('.question-correct-pct').first()).toHaveText(expected);
-    await page.click('.community-header');
+    await page.click('#community-results .community-header');
     await expect(page.locator('.bar-item').nth(10).locator('.bar-fill-hard-user')).toBeVisible();
   });
 
@@ -985,6 +985,11 @@ test.describe('Asmrandle E2E Tests', () => {
             hardMode: false,
             answers: Array(10).fill(false),
             submissionId,
+            elapsedSeconds: null,
+            cards: Array.from({ length: 10 }, () => [
+              { name: 'one', popularity: 80, img: '/images/Logo-Play.png' },
+              { name: 'two', popularity: 20, img: '/images/Logo-Play.png' },
+            ]).flat(),
           },
         });
       if (pathname.includes('/rounds/'))

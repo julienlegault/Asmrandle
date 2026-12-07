@@ -24,6 +24,7 @@ test('large screens scale the desktop game without clipping its content', async 
           firstTen: false,
           answers: Array(10).fill(true),
           elapsedSeconds: null,
+          cards: Array.from({ length: 10 }, () => cards).flat(),
         },
       });
     if (pathname === '/api/community')
@@ -86,7 +87,7 @@ test('large screens scale the desktop game without clipping its content', async 
     await expect(page.locator('.result-item')).toHaveCount(10);
     const resultWidth = (await page.locator('.result-card img').first().boundingBox()).width;
     expect(Math.abs(resultWidth - 206 * scale)).toBeLessThan(3);
-    await page.locator('.community-header').click();
+    await page.locator('#community-results .community-header').click();
     await expect
       .poll(() =>
         page.locator('#community-content').evaluate((el) => el.scrollHeight <= el.clientHeight)

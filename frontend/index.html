@@ -518,8 +518,8 @@
       }
 
       /* Community results styles with sliding animation */
-      #community-results {
-        display: none;
+      #community-results,
+      #score-history {
         margin: 30px auto;
         max-width: 600px;
         background: rgba(255, 255, 255, 0.1);
@@ -527,11 +527,24 @@
         overflow: hidden;
       }
 
+      #community-results {
+        display: none;
+      }
+
       .community-header {
         display: flex;
         align-items: center;
         justify-content: space-between;
+        box-sizing: border-box;
+        width: 100%;
         padding: 15px;
+        margin: 0;
+        border: 0;
+        border-radius: 0;
+        background: transparent;
+        color: white;
+        font: inherit;
+        text-align: left;
         cursor: pointer;
         transition: background-color 0.3s ease;
         user-select: none;
@@ -541,10 +554,11 @@
         background: rgba(255, 255, 255, 0.05);
       }
 
-      .community-header h4 {
+      .dropdown-title {
         margin: 0;
         color: #ffffff;
         font-size: 1.3em;
+        font-weight: bold;
       }
 
       .toggle-arrow {
@@ -557,16 +571,71 @@
         transform: rotate(90deg);
       }
 
-      .community-content {
-        max-height: 0;
+      .dropdown-content {
+        display: grid;
+        grid-template-rows: 0fr;
+        transition: grid-template-rows 0.4s ease-out;
+      }
+
+      .dropdown-content.expanded {
+        grid-template-rows: 1fr;
+      }
+
+      .dropdown-content-body {
+        min-height: 0;
         overflow: hidden;
-        transition: max-height 0.4s ease-out;
         padding: 0 15px;
       }
 
-      .community-content.expanded {
-        max-height: 500px;
+      .dropdown-content.expanded > .dropdown-content-body {
         padding: 0 15px 15px;
+      }
+
+      .history-legend {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 8px 16px;
+        color: #ddd;
+        font-size: 0.85em;
+        margin-bottom: 12px;
+      }
+
+      .history-swatch {
+        display: inline-block;
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        margin-right: 4px;
+      }
+
+      .history-scroll {
+        overflow-x: auto;
+      }
+
+      .history-chart {
+        display: block;
+        width: 100%;
+        height: auto;
+      }
+
+      .history-chart text {
+        fill: #ddd;
+        font-size: 12px;
+      }
+
+      .history-chart .history-emoji {
+        font-size: 18px;
+        -webkit-user-select: none;
+        user-select: none;
+      }
+
+      .history-average {
+        text-align: center;
+      }
+
+      .history-scroll-hint {
+        display: none;
       }
 
       .bar-graph {
@@ -688,7 +757,17 @@
       }
 
       @media (max-width: 550px) {
-        #community-results {
+        .history-chart {
+          width: 580px;
+          max-width: none;
+        }
+
+        .history-scroll-hint {
+          display: block;
+        }
+
+        #community-results,
+        #score-history {
           margin: 20px 10px;
         }
 
@@ -696,11 +775,11 @@
           padding: 12px;
         }
 
-        .community-header h4 {
+        .dropdown-title {
           font-size: 1.1em;
         }
 
-        .community-content.expanded {
+        .dropdown-content.expanded > .dropdown-content-body {
           padding: 0 12px 12px;
         }
         .bar-label {
@@ -814,6 +893,28 @@
       <button id="play-again" onClick="location.reload()">Play Again</button>
       <p id="copy-error" role="alert"></p>
       <div id="community-results"></div>
+      <div id="score-history">
+        <button
+          type="button"
+          class="community-header"
+          id="history-toggle"
+          aria-expanded="false"
+          aria-controls="history-content"
+        >
+          <span class="dropdown-title">Your Score History</span
+          ><span class="toggle-arrow" aria-hidden="true">▶</span>
+        </button>
+        <div id="history-content" class="dropdown-content" inert>
+          <div class="dropdown-content-body">
+            <div class="history-legend">
+              <span><span class="history-swatch legend-normal"></span>Normal plays</span>
+              <span><span class="history-swatch legend-hard"></span>Hard mode plays</span>
+            </div>
+            <div id="history-status" role="status" aria-live="polite"></div>
+            <div id="history-graph"></div>
+          </div>
+        </div>
+      </div>
       <div id="result-breakdown"></div>
     </div>
     <div class="rules" id="rules">
@@ -893,7 +994,7 @@
       function getDeviceId() {
         try {
           let id = localStorage.getItem('deviceId');
-          if (!id) {
+          if (!id || !/^[0-9a-f-]{36}$/i.test(id)) {
             id = crypto.randomUUID();
             localStorage.setItem('deviceId', id);
           }
@@ -919,6 +1020,173 @@
           throw error;
         }
         return response.json();
+      }
+
+      const historyToggle = document.getElementById('history-toggle');
+      const historyContent = document.getElementById('history-content');
+      const historyStatus = document.getElementById('history-status');
+      const historyGraph = document.getElementById('history-graph');
+      let historyRequest = 0;
+      let historyPromise = null;
+
+      function loadScoreHistory() {
+        if (!historyPromise) {
+          historyPromise = api('/results/history').then(
+            (data) => ({ data }),
+            (error) => {
+              console.error(error);
+              return { error };
+            }
+          );
+        }
+        return historyPromise;
+      }
+
+      function prefetchScoreHistory() {
+        setTimeout(loadScoreHistory, 0);
+      }
+
+      historyToggle.addEventListener('click', async () => {
+        const expanded = historyToggle.getAttribute('aria-expanded') !== 'true';
+        historyToggle.setAttribute('aria-expanded', String(expanded));
+        historyToggle.querySelector('.toggle-arrow').classList.toggle('expanded', expanded);
+        historyContent.classList.toggle('expanded', expanded);
+        historyContent.inert = !expanded;
+        const request = ++historyRequest;
+        if (!expanded) return;
+
+        historyStatus.textContent = 'Loading score history...';
+        historyGraph.replaceChildren();
+        try {
+          const response = await loadScoreHistory();
+          if (request !== historyRequest) return;
+          if (response.error) {
+            historyPromise = null;
+            historyStatus.textContent =
+              'Could not load score history. Check that browser storage is enabled, then close and reopen to retry.';
+            return;
+          }
+          renderScoreHistory(response.data);
+          historyStatus.textContent = response.data.results.length
+            ? ''
+            : 'No daily scores recorded on this device in the last 30 days.';
+        } catch (error) {
+          if (request !== historyRequest) return;
+          console.error(error);
+          historyPromise = null;
+          historyGraph.replaceChildren();
+          historyStatus.textContent =
+            'Could not load score history. Check that browser storage is enabled, then close and reopen to retry.';
+        }
+      });
+
+      function renderScoreHistory(data) {
+        const dayMs = 24 * 60 * 60 * 1000;
+        const start = Date.parse(`${data.startDate}T00:00:00Z`);
+        const end = Date.parse(`${data.endDate}T00:00:00Z`);
+        if (!Array.isArray(data.results) || !Number.isFinite(start) || end - start !== 29 * dayMs) {
+          throw new Error('Invalid score history');
+        }
+        if (!data.results.length) return;
+
+        const points = data.results.map((entry) => {
+          const day = (Date.parse(`${entry.date}T00:00:00Z`) - start) / dayMs;
+          if (
+            !Number.isInteger(day) ||
+            day < 0 ||
+            day > 29 ||
+            !Number.isInteger(entry.score) ||
+            entry.score < 0 ||
+            entry.score > 10 ||
+            typeof entry.hardMode !== 'boolean' ||
+            typeof entry.firstTen !== 'boolean' ||
+            ![true, false, null].includes(entry.speedy)
+          ) {
+            throw new Error('Invalid score history result');
+          }
+          const description = `${entry.date}: ${entry.score}/10, ${entry.hardMode ? 'hard mode' : 'regular'}${entry.firstTen ? ', first 10 of the day' : ''}${entry.speedy ? ', speedy' : entry.speedy === null ? ', speed not recorded' : ''}`;
+          return { ...entry, day, x: 45 + day * 17, y: 250 - entry.score * 21, description };
+        });
+
+        const hint = document.createElement('p');
+        hint.className = 'history-scroll-hint';
+        hint.textContent = 'Scroll to see all 30 days.';
+
+        const svgNS = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(svgNS, 'svg');
+        svg.setAttribute('viewBox', '0 0 580 300');
+        svg.setAttribute('class', 'history-chart');
+        svg.setAttribute('role', 'img');
+        svg.setAttribute(
+          'aria-label',
+          `Daily score history from ${data.startDate} to ${data.endDate}. ${points.map((point) => point.description).join('. ')}`
+        );
+        const element = (tag, attributes, text) => {
+          const node = document.createElementNS(svgNS, tag);
+          for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+          if (text !== undefined) node.textContent = text;
+          svg.appendChild(node);
+          return node;
+        };
+        for (const score of [0, 5, 10]) {
+          const y = 250 - score * 21;
+          element('line', { x1: 45, y1: y, x2: 538, y2: y, stroke: '#555' });
+          element('text', { x: 35, y: y + 4, 'text-anchor': 'end' }, String(score));
+        }
+        for (const day of [0, 7, 14, 21, 29]) {
+          const date = new Date(start + day * dayMs).toISOString().slice(0, 10);
+          element('text', { x: 45 + day * 17, y: 280, 'text-anchor': 'middle' }, date.slice(5));
+        }
+        points.forEach((point, index) => {
+          const previous = points[index - 1];
+          if (previous && point.day - previous.day >= 0 && point.day - previous.day <= 1) {
+            element('line', {
+              x1: previous.x,
+              y1: previous.y,
+              x2: point.x,
+              y2: point.y,
+              stroke: '#ccc',
+              'stroke-width': 2,
+              class: 'history-line',
+              'data-from': previous.date,
+              'data-to': point.date,
+            });
+          }
+        });
+
+        for (const point of points) {
+          const color = point.hardMode ? '#c42757' : '#62a451';
+          const marker = `${point.firstTen ? '✨' : ''}${point.speedy ? '🏃🏻' : ''}`;
+          element('circle', {
+            cx: point.x,
+            cy: point.y,
+            r: 5,
+            fill: color,
+            class: 'history-marker',
+            'data-date': point.date,
+          }).appendChild(document.createElementNS(svgNS, 'title')).textContent = point.description;
+          if (marker) {
+            element(
+              'text',
+              {
+                x: point.x,
+                y: point.y - 12,
+                'text-anchor': 'middle',
+                class: 'history-emoji',
+                'data-date': point.date,
+              },
+              marker
+            ).appendChild(document.createElementNS(svgNS, 'title')).textContent = point.description;
+          }
+        }
+        const scroll = document.createElement('div');
+        scroll.className = 'history-scroll';
+        scroll.appendChild(svg);
+        const average = document.createElement('p');
+        average.className = 'history-average';
+        average.textContent = `Average score: ${(points.reduce((sum, point) => sum + point.score, 0) / points.length).toFixed(1)}`;
+        historyGraph.replaceChildren(hint, scroll, average);
+        scroll.scrollLeft = scroll.scrollWidth;
       }
 
       function setLogo(variant) {
@@ -1092,15 +1360,23 @@
         }
       }
 
-      async function fetchRound(round) {
+      async function fetchRoundCards(round) {
         const data = await api(`/games/${encodeURIComponent(gameId)}/rounds/${round}`);
         if (!Array.isArray(data.cards) || data.cards.length !== 2)
           throw new Error('Invalid card data');
-        cardData.splice(round * 2, 2, ...data.cards);
+        return data.cards;
+      }
+
+      async function fetchRound(round) {
+        const cards = await fetchRoundCards(round);
+        cardData.splice(round * 2, 2, ...cards);
       }
 
       async function fetchAllCardData() {
-        for (let round = 0; round < 10; round++) await fetchRound(round);
+        const rounds = await Promise.all(
+          Array.from({ length: 10 }, (_, round) => fetchRoundCards(round))
+        );
+        cardData = rounds.flat();
       }
 
       async function fetchCommunityData() {
@@ -1113,8 +1389,7 @@
           const result = await api('/results/today');
           return result;
         } catch (error) {
-          // Return null if no result found (404) or other errors
-          // This will trigger fallback to cookie-based lookup
+          if (error.status !== 404) console.error("Could not load today's result:", error);
           return null;
         }
       }
@@ -1148,15 +1423,20 @@
           }
 
           // Create header with toggle functionality
-          const header = document.createElement('div');
+          const header = document.createElement('button');
+          header.type = 'button';
           header.className = 'community-header';
+          header.setAttribute('aria-expanded', 'false');
+          header.setAttribute('aria-controls', 'community-content');
           header.onclick = toggleCommunityResults;
 
-          const title = document.createElement('h4');
+          const title = document.createElement('span');
+          title.className = 'dropdown-title';
           title.textContent = "Today's Community Results";
 
           const arrow = document.createElement('span');
           arrow.className = 'toggle-arrow';
+          arrow.setAttribute('aria-hidden', 'true');
           arrow.textContent = '▶';
 
           header.appendChild(title);
@@ -1165,8 +1445,12 @@
 
           // Create content container
           const content = document.createElement('div');
-          content.className = 'community-content';
+          content.className = 'community-content dropdown-content';
           content.id = 'community-content';
+          content.inert = true;
+          const contentBody = document.createElement('div');
+          contentBody.className = 'dropdown-content-body';
+          content.appendChild(contentBody);
 
           // Find max count for scaling bars (total of normal + hard mode)
           const totalCounts = counts.map((count, i) => (count || 0) + (hardModeCounts[i] || 0));
@@ -1263,9 +1547,9 @@
           legend.appendChild(hardLegend);
           legend.appendChild(userLegend);
 
-          content.appendChild(legend);
+          contentBody.appendChild(legend);
 
-          content.appendChild(barGraph);
+          contentBody.appendChild(barGraph);
 
           // Add total players count
           const totalDiv = document.createElement('div');
@@ -1275,7 +1559,7 @@
             betterThan += (counts[i] || 0) + (hardModeCounts[i] || 0);
           }
           totalDiv.textContent = `Total players today: ${totalPlayers} | You scored better than ${((betterThan / totalPlayers) * 100).toFixed(2)}% of players`;
-          content.appendChild(totalDiv);
+          contentBody.appendChild(totalDiv);
 
           // Append content to community results
           communityResults.appendChild(content);
@@ -1314,16 +1598,14 @@
 
       function toggleCommunityResults() {
         const content = document.getElementById('community-content');
-        const arrow = document.querySelector('.toggle-arrow');
+        const header = document.querySelector('#community-results .community-header');
 
-        if (content && arrow) {
-          if (content.classList.contains('expanded')) {
-            content.classList.remove('expanded');
-            arrow.classList.remove('expanded');
-          } else {
-            content.classList.add('expanded');
-            arrow.classList.add('expanded');
-          }
+        if (content && header) {
+          const expanded = !content.classList.contains('expanded');
+          content.classList.toggle('expanded', expanded);
+          content.inert = !expanded;
+          header.setAttribute('aria-expanded', String(expanded));
+          header.querySelector('.toggle-arrow').classList.toggle('expanded', expanded);
         }
       }
 
@@ -1437,7 +1719,10 @@
               firstTen = todayResult.firstTen;
               resultArray = todayResult.answers;
               submissionId = todayResult.submissionId;
-              await fetchAllCardData();
+              if (!Array.isArray(todayResult.cards) || todayResult.cards.length !== 20) {
+                throw new Error('Invalid completed game card data');
+              }
+              cardData = todayResult.cards;
               communityDataPromise = fetchCommunityData();
               correctCount = resultArray.filter((item) => item).length;
               resultToCopy = getResultEmojiString();
@@ -1458,6 +1743,7 @@
               result.style.display = 'block';
               showCommunityResults();
               showResultBreakdown();
+              prefetchScoreHistory();
               return;
             }
 
@@ -1483,6 +1769,7 @@
               result.style.display = 'block';
               showCommunityResults();
               showResultBreakdown();
+              prefetchScoreHistory();
               return;
             }
           }
@@ -1620,6 +1907,7 @@
           resultText.textContent = `You got ${correctCount}/10 correct.`;
         }
         showResultBreakdown();
+        if (!previewDate) prefetchScoreHistory();
       }
 
       // Runs may assign a specific printing to a card; fall back to the default printing otherwise.
