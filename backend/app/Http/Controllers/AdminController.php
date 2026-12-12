@@ -418,7 +418,11 @@ class AdminController extends Controller
                 'avgScore' => ($avg = $results()->avg('score')) === null ? null : (float) $avg,
             };
 
-            $data[] = ['date' => $date, 'value' => $value];
+            $point = ['date' => $date, 'value' => $value];
+            if ($metric === 'shares') {
+                $point['firstTenCopied'] = $results()->where('first_ten', true)->where('score_copied', true)->exists();
+            }
+            $data[] = $point;
         }
 
         return response()->json(['data' => $data]);

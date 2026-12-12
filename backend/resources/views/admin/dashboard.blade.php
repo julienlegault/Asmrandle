@@ -1235,6 +1235,7 @@
             y: d.value === null ? null : top + graphHeight - (d.value / maxValue) * graphHeight,
             value: d.value,
             date: d.date,
+            firstTenCopied: d.firstTenCopied,
         }));
 
         ctx.strokeStyle = '#8bb9ff';
@@ -1251,15 +1252,23 @@
 
         points.forEach(point => {
             if (point.y === null) return;
-            const isSelected = point === selected;
-            ctx.fillStyle = isSelected ? '#ffffff' : '#8bb9ff';
-            ctx.beginPath();
-            ctx.arc(point.x, point.y, isSelected ? 7 : 4, 0, Math.PI * 2);
-            ctx.fill();
-            if (isSelected) {
-                ctx.strokeStyle = '#8bb9ff';
-                ctx.lineWidth = 3;
-                ctx.stroke();
+            const isSelected = point.date === selected?.date;
+            if (metric === 'shares' && point.firstTenCopied) {
+                ctx.font = `${isSelected ? 20 : 16}px system-ui, sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('☑️', point.x, point.y);
+                ctx.textBaseline = 'alphabetic';
+            } else {
+                ctx.fillStyle = isSelected ? '#ffffff' : '#8bb9ff';
+                ctx.beginPath();
+                ctx.arc(point.x, point.y, isSelected ? 7 : 4, 0, Math.PI * 2);
+                ctx.fill();
+                if (isSelected) {
+                    ctx.strokeStyle = '#8bb9ff';
+                    ctx.lineWidth = 3;
+                    ctx.stroke();
+                }
             }
         });
 
@@ -1275,10 +1284,11 @@
         });
 
         graphState.points = points;
-        if (selected) {
-            statGraphTooltip.textContent = `${selected.date}: ${formatGraphValue(metric, selected.value)}`;
-            statGraphTooltip.style.left = Math.min(Math.max(selected.x, 70), canvas.width - 70) + 'px';
-            statGraphTooltip.style.top = Math.max(selected.y - 40, 0) + 'px';
+        const selectedPoint = points.find(point => point.date === selected?.date);
+        if (selectedPoint) {
+            statGraphTooltip.textContent = `${selectedPoint.date}: ${formatGraphValue(metric, selectedPoint.value)}`;
+            statGraphTooltip.style.left = Math.min(Math.max(selectedPoint.x, 70), canvas.width - 70) + 'px';
+            statGraphTooltip.style.top = Math.max(selectedPoint.y - 40, 0) + 'px';
             statGraphTooltip.style.transform = 'translateX(-50%)';
             statGraphTooltip.classList.add('visible');
         } else {
@@ -1310,7 +1320,7 @@
     statGraphCanvas.addEventListener('click', event => {
         if (!graphState) return;
         const point = pointAt(event);
-        graphState.selected = point && point !== graphState.selected ? point : null;
+        graphState.selected = point && point.date !== graphState.selected?.date ? point : null;
         drawGraph();
     });
 

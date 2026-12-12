@@ -50,3 +50,72 @@ test('daily chart labels sit above and centered on their bars', async ({ page })
     }
   }
 });
+
+test('shares history replaces first-ten copied dots with clickable checkboxes', async ({
+  page,
+}) => {
+  const template = fs.readFileSync(
+    path.join(__dirname, '../backend/resources/views/admin/dashboard.blade.php'),
+    'utf8'
+  );
+  const graphScript = template
+    .split('// Stat graph functionality')[1]
+    .split('</script>')[0]
+    .replace("{{ route('admin.stat-history', absolute: false) }}", '/admin/stat-history');
+
+  await page.setContent(`
+    <div class="all-time-stats">
+      <button class="stat" data-metric="shares" data-label="Scores Shared"></button>
+      <button class="stat" data-metric="games" data-label="Games"></button>
+    </div>
+    <div id="stat-graph-modal">
+      <button class="stat-graph-modal-close"></button>
+      <div id="stat-graph-title"></div><div id="stat-graph-loading"></div>
+      <div id="stat-graph-tooltip"></div>
+      <div style="width: 600px; height: 250px"><canvas id="stat-graph-canvas"></canvas></div>
+    </div>
+  `);
+  await page.evaluate(() => {
+    window.graphDraws = [];
+    const fillText = CanvasRenderingContext2D.prototype.fillText;
+    const arc = CanvasRenderingContext2D.prototype.arc;
+    CanvasRenderingContext2D.prototype.fillText = function (text, x, y) {
+      if (text === '☑️') window.graphDraws.push({ type: 'emoji', x, y });
+      return fillText.apply(this, arguments);
+    };
+    CanvasRenderingContext2D.prototype.arc = function (x, y, radius) {
+      window.graphDraws.push({ type: 'dot', x, y, radius });
+      return arc.apply(this, arguments);
+    };
+    window.fetch = async () => ({
+      ok: true,
+      json: async () => ({
+        data: [
+          { date: '2026-03-18', value: 2, firstTenCopied: true },
+          { date: '2026-03-19', value: 1, firstTenCopied: false },
+          { date: '2026-03-20', value: 0, firstTenCopied: false },
+        ],
+      }),
+    });
+  });
+  await page.addScriptTag({ content: graphScript });
+  await page.locator('[data-metric="shares"]').click();
+  await expect.poll(() => page.evaluate(() => window.graphDraws.length)).toBe(3);
+  const draws = await page.evaluate(() => window.graphDraws);
+  expect(draws.map((draw) => draw.type)).toEqual(['emoji', 'dot', 'dot']);
+
+  await page.locator('#stat-graph-canvas').click({ position: { x: draws[0].x, y: draws[0].y } });
+  await expect(page.locator('#stat-graph-tooltip')).toHaveText('2026-03-18: 2');
+  await expect(page.locator('#stat-graph-tooltip')).toHaveClass(/visible/);
+  await page.locator('#stat-graph-canvas').click({ position: { x: draws[0].x, y: draws[0].y } });
+  await expect(page.locator('#stat-graph-tooltip')).not.toHaveClass(/visible/);
+
+  await page.evaluate(() => (window.graphDraws = []));
+  await page.locator('[data-metric="games"]').click();
+  await expect.poll(() => page.evaluate(() => window.graphDraws.length)).toBe(3);
+  expect((await page.evaluate(() => window.graphDraws)).map((draw) => draw.type)).toEqual([
+    'dot',
+    'dot',
+    'dot',
+  ]);
+});

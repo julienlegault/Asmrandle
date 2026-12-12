@@ -451,4 +451,35 @@ class AdminTest extends TestCase
         $this->assertEquals(46666.67, round($history('avgDuration')['2026-03-19'], 2));
         $this->withSession($session)->getJson('/admin/stat-history?metric=bogus')->assertStatus(400);
     }
+
+    public function test_shares_history_marks_only_days_when_the_first_ten_was_copied(): void
+    {
+        Carbon::setTestNow('2026-03-20 07:00:00 UTC');
+        $hash = Hash::make('a-long-password');
+        $id = DB::table('admin_accounts')->insertGetId([
+            'username' => 'admin', 'password' => $hash, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        foreach ([
+            ['2026-03-18', true, true],
+            ['2026-03-18', false, true],
+            ['2026-03-19', true, false],
+            ['2026-03-19', false, true],
+        ] as [$date, $firstTen, $copied]) {
+            DB::table('game_results')->insert([
+                'submission_id' => (string) Str::uuid(), 'date' => $date, 'hard_mode' => false,
+                'score' => 10, 'first_ten' => $firstTen, 'score_copied' => $copied,
+                'answers' => json_encode(array_fill(0, 10, true)), 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+
+        $session = ['admin' => ['id' => $id, 'password_hash' => $hash]];
+        $this->withSession($session)->getJson('/admin/stat-history?metric=shares&days=3')
+            ->assertOk()->assertExactJson(['data' => [
+                ['date' => '2026-03-18', 'value' => 2, 'firstTenCopied' => true],
+                ['date' => '2026-03-19', 'value' => 1, 'firstTenCopied' => false],
+                ['date' => '2026-03-20', 'value' => 0, 'firstTenCopied' => false],
+            ]]);
+        $this->withSession($session)->getJson('/admin/stat-history?metric=games&days=1')
+            ->assertOk()->assertExactJson(['data' => [['date' => '2026-03-20', 'value' => 0]]]);
+    }
 }
