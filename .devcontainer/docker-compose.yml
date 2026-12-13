@@ -24,11 +24,7 @@ services:
     volumes:
       - mysql-data:/var/lib/mysql
     healthcheck:
-      test:
-        [
-          'CMD-SHELL',
-          "mysql -h localhost -u asmrandle -pasmrandle asmrandle -e 'SELECT 1' --silent",
-        ]
+      test: ['CMD-SHELL', "mysql -h localhost -u asmrandle -pasmrandle asmrandle -e 'SELECT 1' --silent"]
       interval: 5s
       timeout: 10s
       retries: 30
