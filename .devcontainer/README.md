@@ -8,10 +8,9 @@ empty database and serves Laravel on port 8000. Failed setup steps are retried,
 and a crashed server is restarted. Output goes to the container log and
 `/tmp/asmrandle.log`, which prints `Ready` once port 8000 answers requests.
 
-Port 8000 is intentionally not listed in `forwardPorts`: Codespaces would open
-the tunnel while setup is still running and keep returning 502 afterwards.
-Instead it is auto-forwarded (with the label and preview from `portsAttributes`)
-once the server starts listening, which only happens after setup completes.
+Port 8000 is forwarded and configured to open in an external browser tab. On
+the first start, setup may still be running when the tab opens; if it shows an
+error, wait for `Ready` in `/tmp/asmrandle.log` and reload.
 
 Open `/admin` on the forwarded port to access the admin dashboard. Admin forms
 and redirects use relative URLs so the browser stays on the forwarded origin.

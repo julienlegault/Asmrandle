@@ -25,8 +25,8 @@ class DevelopmentSeeder extends Seeder
         if ($list === false) {
             throw new RuntimeException('Could not read the bundled card list.');
         }
-        preg_match_all('/^\s*"([^"]+)"\s*,?\s*$/m', $list, $matches);
-        $slugs = array_unique($matches[1]);
+        preg_match_all('/^[ \t]*([\'"])([^\'"]+)\1[ \t]*,?[ \t]*$/m', $list, $matches);
+        $slugs = array_unique($matches[2]);
         if (count($slugs) < 20) {
             throw new RuntimeException('The bundled card list contains too few cards.');
         }

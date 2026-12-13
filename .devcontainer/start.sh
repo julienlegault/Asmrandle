@@ -8,28 +8,28 @@ LOG=/tmp/asmrandle.log
 exec > >(tee -a "$LOG") 2>&1
 
 prepare() {
-  set -e
   if [[ ! -f backend/vendor/autoload.php ]]; then
-    composer install --working-dir=backend --no-interaction --prefer-dist
+    composer install --working-dir=backend --no-interaction --prefer-dist || return 1
   fi
   if [[ ! -f backend/.env ]]; then
-    cp backend/.env.example backend/.env
+    cp backend/.env.example backend/.env || return 1
   fi
   if ! grep -q '^APP_KEY=.\+' backend/.env; then
-    php backend/artisan key:generate --force
+    php backend/artisan key:generate --force || return 1
   fi
   # The database healthcheck can pass slightly before the app user is usable.
   for attempt in {1..30}; do
     php backend/artisan migrate --force && break
-    [[ $attempt -lt 30 ]] || exit 1
+    [[ $attempt -lt 30 ]] || return 1
     sleep 2
   done
-  php backend/artisan cards:initialize-development
+  php backend/artisan cards:initialize-development || return 1
 
   # Seed Codespace-specific development data (admin account + past runs)
   if [[ "${CODESPACES:-false}" == "true" ]]; then
-    php backend/artisan db:seed --class=CodespaceSeeder --force
+    php backend/artisan db:seed --class=CodespaceSeeder --force || return 1
   fi
+  return 0
 }
 
 until (prepare); do
@@ -37,9 +37,6 @@ until (prepare); do
   sleep 10
 done
 
-# Port 8000 is deliberately not in devcontainer.json "forwardPorts": forwarding it
-# before the server listens leaves Codespaces with a stale tunnel that returns 502.
-# It is auto-forwarded (see portsAttributes) once the server below starts listening.
 wait_until_ready() {
   for _ in {1..60}; do
     if curl -fs -o /dev/null http://127.0.0.1:8000/; then
