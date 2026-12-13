@@ -165,6 +165,29 @@ class AdminController extends Controller
         return response()->json(['printings' => $printings]);
     }
 
+    public function cardPrinting(string $slug, string $set, string $number): JsonResponse
+    {
+        $card = DB::table('cards')->where('slug', $slug)->first(['scryfall_id']);
+        abort_unless($card, 404);
+
+        $response = Http::withHeaders(['User-Agent' => 'Asmrandle/1.0 (https://asmrandle.com)', 'Accept' => 'application/json'])
+            ->timeout(30)->get('https://api.scryfall.com/cards/'.strtolower($set).'/'.rawurlencode($number));
+        if ($response->status() === 404) {
+            return response()->json(['message' => 'Printing not found.'], 404);
+        }
+        $response->throw();
+        $print = $response->json();
+        $image = $print['image_uris']['normal'] ?? $print['card_faces'][0]['image_uris']['normal'] ?? null;
+        $art = $print['image_uris']['art_crop'] ?? $print['card_faces'][0]['image_uris']['art_crop'] ?? $image;
+        if ((($print['oracle_id'] ?? null) !== $card->scryfall_id && ($print['id'] ?? null) !== $card->scryfall_id) || ! $image) {
+            return response()->json(['message' => 'Printing not found for this card.'], 404);
+        }
+
+        return response()->json(['printing' => [
+            'scryfall_id' => $print['id'], 'img' => $image, 'artImg' => $art,
+        ]]);
+    }
+
     private function fetchPrintings(string $oracleId): array
     {
         $headers = ['User-Agent' => 'Asmrandle/1.0 (https://asmrandle.com)', 'Accept' => 'application/json'];
