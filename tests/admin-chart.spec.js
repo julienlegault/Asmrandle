@@ -72,7 +72,7 @@ test('shares history replaces first-ten copied dots with clickable checkboxes', 
       <button class="stat-graph-modal-close"></button>
       <div id="stat-graph-title"></div><div id="stat-graph-loading"></div>
       <div id="stat-graph-tooltip"></div>
-      <div style="width: 600px; height: 250px"><canvas id="stat-graph-canvas"></canvas></div>
+      <div style="width: min(600px, 100%); height: 250px"><canvas id="stat-graph-canvas"></canvas></div>
     </div>
   `);
   await page.evaluate(() => {
@@ -80,7 +80,7 @@ test('shares history replaces first-ten copied dots with clickable checkboxes', 
     const fillText = CanvasRenderingContext2D.prototype.fillText;
     const arc = CanvasRenderingContext2D.prototype.arc;
     CanvasRenderingContext2D.prototype.fillText = function (text, x, y) {
-      if (text === '☑️') window.graphDraws.push({ type: 'emoji', x, y });
+      if (text === '☑️') window.graphDraws.push({ type: 'emoji', x, y, font: this.font });
       return fillText.apply(this, arguments);
     };
     CanvasRenderingContext2D.prototype.arc = function (x, y, radius) {
@@ -103,12 +103,30 @@ test('shares history replaces first-ten copied dots with clickable checkboxes', 
   await expect.poll(() => page.evaluate(() => window.graphDraws.length)).toBe(3);
   const draws = await page.evaluate(() => window.graphDraws);
   expect(draws.map((draw) => draw.type)).toEqual(['emoji', 'dot', 'dot']);
+  expect(draws[0].font).toMatch(/^14px /);
 
   await page.locator('#stat-graph-canvas').click({ position: { x: draws[0].x, y: draws[0].y } });
   await expect(page.locator('#stat-graph-tooltip')).toHaveText('2026-03-18: 2');
   await expect(page.locator('#stat-graph-tooltip')).toHaveClass(/visible/);
+  expect(
+    (await page.evaluate(() => window.graphDraws)).filter((draw) => draw.type === 'emoji').at(-1)
+      .font
+  ).toMatch(/^18px /);
   await page.locator('#stat-graph-canvas').click({ position: { x: draws[0].x, y: draws[0].y } });
   await expect(page.locator('#stat-graph-tooltip')).not.toHaveClass(/visible/);
+
+  await page.evaluate(() => (window.graphDraws = []));
+  await page.setViewportSize({ width: 360, height: 800 });
+  await expect.poll(() => page.evaluate(() => window.graphDraws.length)).toBe(3);
+  expect((await page.evaluate(() => window.graphDraws))[0].font).toMatch(/^14px /);
+  const mobilePoint = (await page.evaluate(() => window.graphDraws))[0];
+  await page
+    .locator('#stat-graph-canvas')
+    .click({ position: { x: mobilePoint.x, y: mobilePoint.y } });
+  expect(
+    (await page.evaluate(() => window.graphDraws)).filter((draw) => draw.type === 'emoji').at(-1)
+      .font
+  ).toMatch(/^18px /);
 
   await page.evaluate(() => (window.graphDraws = []));
   await page.locator('[data-metric="games"]').click();

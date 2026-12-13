@@ -326,4 +326,42 @@ class SeededRunTest extends TestCase
             ->assertExactJson(['printings' => []]);
         Http::assertNothingSent();
     }
+
+    public function test_specific_printing_lookup_checks_card_identity_and_images(): void
+    {
+        $oracleId = '6a3c1b2e-4f5d-4e6a-9b7c-8d9e0f1a2b3c';
+        $printingId = '11111111-2222-4333-8444-555555555555';
+        DB::table('cards')->where('slug', 'card-0')->update(['scryfall_id' => $oracleId]);
+        Http::fake([
+            'api.scryfall.com/cards/2x2/13' => Http::response([
+                'id' => $printingId, 'oracle_id' => $oracleId,
+                'card_faces' => [['image_uris' => ['normal' => 'https://cards.scryfall.io/normal/a.jpg']]],
+            ]),
+            'api.scryfall.com/cards/2x2/14' => Http::response([
+                'id' => 'print-b', 'oracle_id' => 'another-card',
+                'image_uris' => ['normal' => 'https://cards.scryfall.io/normal/b.jpg'],
+            ]),
+            'api.scryfall.com/cards/2x2/15' => Http::response(['id' => 'print-c', 'oracle_id' => $oracleId]),
+            'api.scryfall.com/cards/2x2/16' => Http::response([], 404),
+            'api.scryfall.com/cards/2x2/17' => Http::response([], 503),
+        ]);
+
+        $this->getJson('/admin/cards/card-0/printings/2X2/13')->assertRedirect('/admin/login');
+        $response = $this->withSession($this->admin)->getJson('/admin/cards/card-0/printings/2X2/13')->assertOk()
+            ->assertExactJson(['printing' => [
+                'scryfall_id' => $printingId, 'img' => 'https://cards.scryfall.io/normal/a.jpg',
+                'artImg' => 'https://cards.scryfall.io/normal/a.jpg',
+            ]]);
+        $data = $this->runData();
+        $data['printings'] = array_fill(0, 20, null);
+        $data['printings'][0] = $response->json('printing');
+        $this->withSession($this->admin)->post('/admin/seeded-runs', $data)->assertSessionHasNoErrors();
+        $cards = json_decode(DB::table('daily_challenges')->where('date', $data['date'])->value('cards'), true);
+        $this->assertSame($response->json('printing'), $cards[0]['printing']);
+        foreach ([14, 15, 16] as $number) {
+            $this->withSession($this->admin)->getJson("/admin/cards/card-0/printings/2X2/$number")->assertNotFound();
+        }
+        $this->withSession($this->admin)->getJson('/admin/cards/missing/printings/2X2/13')->assertNotFound();
+        $this->withSession($this->admin)->getJson('/admin/cards/card-0/printings/2X2/17')->assertServerError();
+    }
 }

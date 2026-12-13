@@ -361,7 +361,7 @@
                 <dialog id="seeded-bulk-dialog" class="bulk-dialog" aria-labelledby="seeded-bulk-title">
                     <h3 id="seeded-bulk-title">Bulk Input</h3>
                     <label for="seeded-bulk-input">Card names, one per line</label>
-                    <textarea id="seeded-bulk-input" aria-describedby="seeded-bulk-errors"></textarea>
+<textarea id="seeded-bulk-input" aria-describedby="seeded-bulk-errors"></textarea>
                     <ul id="seeded-bulk-errors" class="errors" role="alert"></ul>
                     <div class="actions">
                         <button type="button" id="seeded-bulk-save">Save</button>
@@ -821,13 +821,24 @@
     });
     document.getElementById('seeded-bulk-cancel').addEventListener('click', () => bulkDialog.close());
     bulkInput.addEventListener('input', () => bulkErrors.replaceChildren());
-    document.getElementById('seeded-bulk-save').addEventListener('click', () => {
+    const bulkSave = document.getElementById('seeded-bulk-save');
+    const bulkCancel = document.getElementById('seeded-bulk-cancel');
+    bulkDialog.addEventListener('cancel', event => {
+        if (bulkSave.disabled) event.preventDefault();
+    });
+    bulkSave.addEventListener('click', async () => {
         const remaining = [];
         bulkErrors.replaceChildren();
+        bulkSave.disabled = true;
+        bulkCancel.disabled = true;
+        bulkInput.disabled = true;
         for (const line of bulkInput.value.split(/\r?\n/)) {
-            const name = line.trim();
-            if (!name) continue;
-            const matches = findPlayableCards(name);
+            const text = line.trim();
+            if (!text) continue;
+            const printingMatch = text.match(/^(.+?)\s+\(([a-z0-9]+)\)\s+(\S+)$/i);
+            let matches = findPlayableCards(text);
+            const requestedPrinting = matches.length === 0 && printingMatch;
+            if (requestedPrinting) matches = findPlayableCards(printingMatch[1]);
             if (matches.length === 0) {
                 remaining.push(line);
                 continue;
@@ -840,18 +851,40 @@
             } else if (!seededValues.includes('')) {
                 error = 'no empty slots remain';
             } else {
-                const index = seededValues.indexOf('');
-                seededValues[index] = matches[0].slug;
-                seededPrintings[index] = null;
-                continue;
+                let printing = null;
+                if (requestedPrinting) {
+                    try {
+                        const [, , set, number] = printingMatch;
+                        const response = await fetch(`/admin/cards/${encodeURIComponent(matches[0].slug)}/printings/${encodeURIComponent(set)}/${encodeURIComponent(number)}`, { headers: { Accept: 'application/json' } });
+                        if (response.status === 404) {
+                            error = 'printing not found for this card';
+                        } else {
+                            if (!response.ok) throw new Error(`Request failed with ${response.status}`);
+                            printing = (await response.json()).printing;
+                            if (!printing?.scryfall_id || !printing.img || !printing.artImg) throw new Error('Invalid printing response');
+                        }
+                    } catch (exception) {
+                        console.error('Unable to load printing:', exception);
+                        error = 'could not load printing; please try again';
+                    }
+                }
+                if (!error) {
+                    const index = seededValues.indexOf('');
+                    seededValues[index] = matches[0].slug;
+                    seededPrintings[index] = printing;
+                    continue;
+                }
             }
             remaining.push(line);
             const item = document.createElement('li');
-            item.textContent = `${name}: ${error}.`;
+            item.textContent = `${text}: ${error}.`;
             bulkErrors.append(item);
         }
         bulkInput.value = remaining.join('\n');
         renderSeededCards();
+        bulkSave.disabled = false;
+        bulkCancel.disabled = false;
+        bulkInput.disabled = false;
         if (remaining.length) bulkInput.focus();
         else bulkDialog.close();
     });
@@ -1254,7 +1287,7 @@
             if (point.y === null) return;
             const isSelected = point.date === selected?.date;
             if (metric === 'shares' && point.firstTenCopied) {
-                ctx.font = `${isSelected ? 20 : 16}px system-ui, sans-serif`;
+                ctx.font = `${isSelected ? 18 : 14}px system-ui, sans-serif`;
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'middle';
                 ctx.fillText('☑️', point.x, point.y);

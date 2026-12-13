@@ -288,6 +288,55 @@ test('bulk input adds valid cards and retains only errors for correction', async
   await dialog.getByRole('button', { name: 'Cancel' }).click();
 });
 
+test('bulk input resolves specific printings and retains failed lines', async ({ page }) => {
+  const html = renderDashboard();
+  await page.route('http://admin.test/admin', (route) =>
+    route.fulfill({ contentType: 'text/html', body: html })
+  );
+  await page.route('http://admin.test/admin/cards/*/printings/*/*', (route) => {
+    if (route.request().url().includes('/sort-1/')) {
+      return route.fulfill({
+        json: {
+          printing: {
+            scryfall_id: '11111111-2222-4333-8444-555555555555',
+            img: 'https://cards.scryfall.io/normal/test.jpg',
+            artImg: 'https://cards.scryfall.io/art_crop/test.jpg',
+          },
+        },
+      });
+    }
+    return route.fulfill({ status: route.request().url().includes('/sort-2/') ? 404 : 503 });
+  });
+  await page.goto('http://admin.test/admin');
+  await page.getByRole('button', { name: 'Bulk Input' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Bulk Input' });
+  const input = dialog.getByLabel('Card names, one per line');
+  await input.fill(
+    'Sort card 0\nsort card 1 (2X2) 13a\nSort card 2 (ABC) 2\nSort card 3 (ABC) 3\nSort card 1 (2X2) 13a\nMissing (ABC) 1'
+  );
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(input).toHaveValue(
+    'Sort card 2 (ABC) 2\nSort card 3 (ABC) 3\nSort card 1 (2X2) 13a\nMissing (ABC) 1'
+  );
+  await expect(dialog.locator('#seeded-bulk-errors li')).toHaveText([
+    'Sort card 2 (ABC) 2: printing not found for this card.',
+    'Sort card 3 (ABC) 3: could not load printing; please try again.',
+    'Sort card 1 (2X2) 13a: already selected.',
+  ]);
+  const slots = page.locator('.seeded-slot');
+  await expect(slots.nth(0).locator('[name$="[scryfall_id]"]')).toHaveValue('');
+  await expect(slots.nth(1).locator('[name$="[scryfall_id]"]')).toHaveValue(
+    '11111111-2222-4333-8444-555555555555'
+  );
+  await expect(slots.nth(1).locator('[name$="[artImg]"]')).toHaveValue(
+    'https://cards.scryfall.io/art_crop/test.jpg'
+  );
+  await expect(slots.nth(1).locator('img')).toHaveAttribute(
+    'src',
+    'https://cards.scryfall.io/normal/test.jpg'
+  );
+});
+
 test('organizes selected cards and keeps their printings', async ({ page }) => {
   const html = renderDashboard();
   await page.route('http://admin.test/admin', (route) =>
