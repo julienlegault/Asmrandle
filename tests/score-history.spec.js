@@ -648,9 +648,7 @@ test('daily history is fetched only after the new result is saved', async ({ pag
   await expect(page.locator('.history-marker')).toHaveCount(1);
 });
 
-test('practice results can open daily history without including the practice score', async ({
-  page,
-}) => {
+test('practice results hide daily history and do not request it', async ({ page }) => {
   let requests = 0;
   await page.route('**/api/results/history', (route) => {
     requests++;
@@ -664,8 +662,6 @@ test('practice results can open daily history without including the practice sco
     await page.waitForSelector('.overlay', { state: 'hidden' });
   }
   await expect(page.locator('#result')).toBeVisible();
-  await expect.poll(() => requests).toBe(1);
-  await page.click('#history-toggle');
-  await expect(page.locator('#history-status')).toContainText('No daily scores');
-  expect(requests).toBe(1);
+  await expect(page.locator('#score-history')).toBeHidden();
+  await expect.poll(() => requests).toBe(0);
 });
