@@ -2,6 +2,64 @@ const { test, expect } = require('@playwright/test');
 const fs = require('node:fs');
 const path = require('node:path');
 
+test('hard mode preserves artwork proportions and does not reveal names', async ({ page }) => {
+  const html = fs.readFileSync(path.join(__dirname, '../frontend/index.html'), 'utf8');
+  const date = new Date(Date.now() - 6 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const cards = [
+    { name: 'secret-first', popularity: 80, img: '/card.svg', artImg: '/wide.svg' },
+    { name: 'secret-second', popularity: 20, img: '/card.svg', artImg: '/tall.svg' },
+  ];
+  let failArtwork = false;
+
+  await page.route('http://artwork.test/**', (route) => {
+    const pathname = new URL(route.request().url()).pathname;
+    if (pathname === '/') return route.fulfill({ contentType: 'text/html', body: html });
+    if (pathname === '/api/config')
+      return route.fulfill({ json: { fastModeAvailable: false, logo: 'standard' } });
+    if (pathname === '/api/games')
+      return route.fulfill({ json: { id: 'game', date, logo: 'standard' } });
+    if (pathname.startsWith('/api/games/')) return route.fulfill({ json: { cards } });
+    if (pathname === '/wide.svg' || pathname === '/tall.svg') {
+      if (failArtwork) return route.fulfill({ status: 404 });
+      const [width, height] = pathname === '/wide.svg' ? [300, 100] : [100, 200];
+      return route.fulfill({
+        contentType: 'image/svg+xml',
+        body: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"/>`,
+      });
+    }
+    return route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="250" height="350"/>',
+    });
+  });
+
+  await page.goto('http://artwork.test/');
+  await page.locator('#play-random').click();
+  await expect(page.locator('.card img').first()).toHaveAttribute('alt', 'Secret First');
+
+  await page.reload();
+  await page.locator('#hard-mode').check();
+  await page.locator('#play-random').click();
+  const images = page.locator('.card img');
+  await expect(images).toHaveCount(2);
+  for (const [index, ratio] of [3, 0.5].entries()) {
+    const image = images.nth(index);
+    await expect(image).toHaveAttribute('alt', 'Card artwork');
+    await expect.poll(() => image.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+    const bounds = await image.boundingBox();
+    expect(bounds.width / bounds.height).toBeCloseTo(ratio, 2);
+  }
+
+  failArtwork = true;
+  await page.reload();
+  await page.locator('#hard-mode').check();
+  await page.locator('#play-random').click();
+  await expect(page.locator('.card-fallback')).toHaveText([
+    'Card image unavailable',
+    'Card image unavailable',
+  ]);
+});
+
 test('large screens scale the desktop game without clipping its content', async ({ page }) => {
   const html = fs.readFileSync(path.join(__dirname, '../frontend/index.html'), 'utf8');
   const date = new Date(Date.now() - 6 * 60 * 60 * 1000).toISOString().slice(0, 10);
