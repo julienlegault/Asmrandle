@@ -361,7 +361,21 @@ class SeededRunTest extends TestCase
         foreach ([14, 15, 16] as $number) {
             $this->withSession($this->admin)->getJson("/admin/cards/card-0/printings/2X2/$number")->assertNotFound();
         }
+        $this->withSession($this->admin)->getJson('/admin/cards/card-0/printings/2X2/14')
+            ->assertExactJson(['message' => 'Printing not found for this card.']);
+        $this->withSession($this->admin)->getJson('/admin/cards/card-0/printings/2X2/16')
+            ->assertExactJson(['message' => 'Printing not found.']);
         $this->withSession($this->admin)->getJson('/admin/cards/missing/printings/2X2/13')->assertNotFound();
         $this->withSession($this->admin)->getJson('/admin/cards/card-0/printings/2X2/17')->assertServerError();
+    }
+
+    public function test_failed_save_flashes_normalized_printings(): void
+    {
+        $data = $this->runData('2026-03-14');
+        $data['printings'] = array_fill(0, 20, ['scryfall_id' => '', 'img' => '', 'artImg' => '']);
+
+        $this->withSession($this->admin)->post('/admin/seeded-runs', $data)
+            ->assertSessionHasErrors('date')
+            ->assertSessionHas('_old_input.printings', array_fill(0, 20, null));
     }
 }
