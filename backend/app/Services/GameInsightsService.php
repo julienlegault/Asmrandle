@@ -1,0 +1,271 @@
+<?php
+
+namespace App\Services;
+
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+
+class GameInsightsService
+{
+    private const WINDOW_DAYS = 30;
+    private const FAST_PERFECT_MS = 33000;
+    private const MAX_DAILY_SUBMISSIONS = 1;
+    private const SUSPICIOUS_ROWS = 20;
+    private const SPEED_BUCKETS = [
+        ['label' => 'Under 30 s', 'max' => 30],
+        ['label' => '30–59 s', 'max' => 60],
+        ['label' => '60–89 s', 'max' => 90],
+        ['label' => '90–119 s', 'max' => 120],
+        ['label' => '2–3 min', 'max' => 180],
+        ['label' => '3 min +', 'max' => null],
+    ];
+    private const SPREAD_BUCKETS = [
+        ['label' => '1 day', 'min' => 1, 'max' => 1],
+        ['label' => '2–3 days', 'min' => 2, 'max' => 3],
+        ['label' => '4–7 days', 'min' => 4, 'max' => 7],
+        ['label' => '8–14 days', 'min' => 8, 'max' => 14],
+        ['label' => '15+ days', 'min' => 15, 'max' => null],
+    ];
+
+    /**
+     * Insights for the 30 game days ending at $gameDate. Device-based metrics skip submissions without a device ID.
+     */
+    public function build(string $gameDate): array
+    {
+        $to = $gameDate;
+        $from = $this->windowStart($gameDate, self::WINDOW_DAYS);
+        $results = DB::table('game_results')->whereBetween('date', [$from, $to])
+            ->get(['device_id', 'date', 'hard_mode', 'score', 'duration_ms', 'created_at']);
+
+        $days = $this->days($from, $to);
+        $activeByDate = $this->activeByDate($results);
+        $firstSeen = $this->firstSeen();
+
+        return [
+            'from' => $from,
+            'to' => $to,
+            'windowDays' => self::WINDOW_DAYS,
+            'players' => $this->players($days, $this->dailyActivity($days, $activeByDate, $firstSeen), $activeByDate, $firstSeen, $to),
+            'playTimes' => $this->playTimes($results, $from, $to),
+            'modes' => $this->modes($results),
+            'speed' => $this->speed($results),
+            'suspicious' => $this->suspicious($results),
+        ];
+    }
+
+    /**
+     * Per-day active, new and returning device counts for the $days ending at $gameDate, used by the stat graphs.
+     */
+    public function deviceHistory(string $gameDate, int $days): array
+    {
+        $from = $this->windowStart($gameDate, $days);
+        $window = $this->days($from, $gameDate);
+        $results = DB::table('game_results')->whereBetween('date', [$from, $gameDate])->get(['device_id', 'date']);
+
+        return $this->dailyActivity($window, $this->activeByDate($results), $this->firstSeen());
+    }
+
+    private function windowStart(string $gameDate, int $days): string
+    {
+        return Carbon::parse($gameDate, 'UTC')->subDays($days - 1)->toDateString();
+    }
+
+    private function days(string $from, string $to): array
+    {
+        $days = [];
+        for ($day = $from; $day <= $to; $day = Carbon::parse($day, 'UTC')->addDay()->toDateString()) {
+            $days[] = $day;
+        }
+
+        return $days;
+    }
+
+    private function activeByDate($results): array
+    {
+        $activeByDate = [];
+        foreach ($results as $result) {
+            if ($result->device_id !== null) {
+                $activeByDate[$result->date][$result->device_id] = true;
+            }
+        }
+
+        return $activeByDate;
+    }
+
+    private function firstSeen()
+    {
+        return DB::table('game_results')->whereNotNull('device_id')->groupBy('device_id')
+            ->selectRaw('device_id, MIN(date) AS first_date')->pluck('first_date', 'device_id');
+    }
+
+    private function dailyActivity(array $days, array $activeByDate, $firstSeen): array
+    {
+        $daily = [];
+        foreach ($days as $day) {
+            $devices = array_keys($activeByDate[$day] ?? []);
+            $new = count(array_filter($devices, fn ($id) => ($firstSeen[$id] ?? null) === $day));
+            $daily[] = ['date' => $day, 'active' => count($devices), 'new' => $new, 'returning' => count($devices) - $new];
+        }
+
+        return $daily;
+    }
+
+    private function players(array $days, array $daily, array $activeByDate, $firstSeen, string $to): array
+    {
+        $deviceDays = [];
+        foreach ($days as $day) {
+            foreach (array_keys($activeByDate[$day] ?? []) as $id) {
+                $deviceDays[$id] = ($deviceDays[$id] ?? 0) + 1;
+            }
+        }
+
+        $uniqueDevices = count($deviceDays);
+        $newDevices = count(array_filter($deviceDays, fn ($_, $id) => ($firstSeen[$id] ?? null) >= $days[0], ARRAY_FILTER_USE_BOTH));
+
+        $retention = [];
+        foreach (['next day' => 1, 'after 7 days' => 7] as $label => $lag) {
+            $base = 0;
+            $kept = 0;
+            foreach ($days as $day) {
+                $target = Carbon::parse($day, 'UTC')->addDays($lag)->toDateString();
+                if ($target > $to) {
+                    continue;
+                }
+                $active = $activeByDate[$day] ?? [];
+                $base += count($active);
+                $kept += count(array_intersect_key($active, $activeByDate[$target] ?? []));
+            }
+            $retention[] = ['label' => $label, 'rate' => $this->rate($kept, $base)];
+        }
+
+        $spread = [];
+        foreach (self::SPREAD_BUCKETS as $bucket) {
+            $count = count(array_filter($deviceDays, fn ($days) => $days >= $bucket['min']
+                && ($bucket['max'] === null || $days <= $bucket['max'])));
+            $spread[] = ['label' => $bucket['label'], 'count' => $count, 'rate' => $this->rate($count, $uniqueDevices)];
+        }
+
+        return [
+            'averageDaily' => round(array_sum(array_column($daily, 'active')) / count($days), 1),
+            'uniqueDevices' => $uniqueDevices,
+            'newDevices' => $newDevices,
+            'returningRate' => $this->rate($uniqueDevices - $newDevices, $uniqueDevices),
+            'retention' => $retention,
+            'spread' => $spread,
+        ];
+    }
+
+    private function playTimes($results, string $from, string $to): array
+    {
+        $hours = array_fill(0, 24, 0);
+        $weekdays = array_fill(0, 7, 0);
+        $timestamps = $results->pluck('created_at')->all();
+        $practice = DB::table('practice_plays')
+            ->where('created_at', '>=', Carbon::parse($from, 'UTC')->addHours(6))
+            ->where('created_at', '<', Carbon::parse($to, 'UTC')->addDays(1)->addHours(6))
+            ->pluck('created_at')->all();
+        foreach (array_merge($timestamps, $practice) as $timestamp) {
+            $time = strtotime($timestamp.' UTC');
+            $hours[(int) gmdate('G', $time)]++;
+            $weekdays[(int) gmdate('N', $time) - 1]++;
+        }
+
+        return [
+            'hours' => $hours,
+            'weekdays' => array_map(
+                fn ($label, $count) => ['label' => $label, 'count' => $count],
+                ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+                $weekdays,
+            ),
+        ];
+    }
+
+    private function modes($results): array
+    {
+        $total = count($results);
+        $modes = [];
+        foreach (['Regular' => 0, 'Hard' => 1] as $label => $flag) {
+            $rows = $results->filter(fn ($row) => (int) $row->hard_mode === $flag);
+            $count = $rows->count();
+            $modes[$label] = [
+                'count' => $count,
+                'share' => $this->rate($count, $total),
+                'averageScore' => $count > 0 ? round($rows->avg('score'), 2) : null,
+                'perfectRate' => $this->rate($rows->where('score', 10)->count(), $count),
+            ];
+        }
+        $gap = $modes['Regular']['averageScore'] !== null && $modes['Hard']['averageScore'] !== null
+            ? round($modes['Hard']['averageScore'] - $modes['Regular']['averageScore'], 2) : null;
+
+        return ['byMode' => $modes, 'scoreGap' => $gap];
+    }
+
+    private function speed($results): array
+    {
+        $timed = $results->filter(fn ($row) => $row->duration_ms !== null);
+        $buckets = [];
+        $lower = 0;
+        foreach (self::SPEED_BUCKETS as $bucket) {
+            $upper = $bucket['max'];
+            $rows = $timed->filter(fn ($row) => $row->duration_ms / 1000 >= $lower
+                && ($upper === null || $row->duration_ms / 1000 < $upper));
+            $buckets[] = [
+                'label' => $bucket['label'],
+                'count' => $rows->count(),
+                'averageScore' => $rows->count() > 0 ? round($rows->avg('score'), 2) : null,
+                'perfectRate' => $this->rate($rows->where('score', 10)->count(), $rows->count()),
+            ];
+            $lower = $upper ?? $lower;
+        }
+
+        return ['buckets' => $buckets];
+    }
+
+    private function suspicious($results): array
+    {
+        $perDevice = [];
+        foreach ($results as $result) {
+            if ($result->device_id !== null) {
+                $perDevice[$result->date.'|'.$result->device_id] = ($perDevice[$result->date.'|'.$result->device_id] ?? 0) + 1;
+            }
+        }
+
+        $rows = [];
+        $fastPerfects = 0;
+        $repeatSubmissions = 0;
+        foreach ($results as $result) {
+            $reasons = [];
+            if ((int) $result->score === 10 && $result->duration_ms !== null && $result->duration_ms < self::FAST_PERFECT_MS) {
+                $reasons[] = 'Perfect under 33 s';
+                $fastPerfects++;
+            }
+            if ($result->device_id !== null && $perDevice[$result->date.'|'.$result->device_id] > self::MAX_DAILY_SUBMISSIONS) {
+                $reasons[] = 'Repeat submission that day';
+                $repeatSubmissions++;
+            }
+            if ($reasons) {
+                $rows[] = [
+                    'date' => $result->date,
+                    'device' => $result->device_id === null ? '—' : substr((string) $result->device_id, 0, 8),
+                    'mode' => (int) $result->hard_mode === 1 ? 'Hard' : 'Regular',
+                    'score' => (int) $result->score,
+                    'seconds' => $result->duration_ms === null ? null : round($result->duration_ms / 1000, 1),
+                    'reasons' => implode(', ', $reasons),
+                ];
+            }
+        }
+        usort($rows, fn ($a, $b) => [$b['date'], $a['device']] <=> [$a['date'], $b['device']]);
+
+        return [
+            'total' => count($rows),
+            'fastPerfects' => $fastPerfects,
+            'repeatSubmissions' => $repeatSubmissions,
+            'rows' => array_slice($rows, 0, self::SUSPICIOUS_ROWS),
+        ];
+    }
+
+    private function rate(int $part, int $whole): ?float
+    {
+        return $whole > 0 ? round($part / $whole * 100, 1) : null;
+    }
+}

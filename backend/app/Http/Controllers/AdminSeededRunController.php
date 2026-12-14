@@ -16,13 +16,13 @@ class AdminSeededRunController extends Controller
         }
         $runs->save($input, $originalDate);
 
-        return redirect()->away(route('admin.dashboard', absolute: false))->with('status', 'Seeded run saved.');
+        return redirect()->away(route('admin.seeded-runs', absolute: false))->with('status', 'Seeded run saved.');
     }
 
     public function delete(string $date, SeededRunService $runs): RedirectResponse
     {
         $runs->delete($date);
 
-        return redirect()->away(route('admin.dashboard', absolute: false))->with('status', 'Seeded run deleted.');
+        return redirect()->away(route('admin.seeded-runs', absolute: false))->with('status', 'Seeded run deleted.');
     }
 }

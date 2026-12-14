@@ -9,9 +9,13 @@ class AdminDashboardService
 {
     private const COMPLETED_GAMES_OFFSET = 17966;
 
-    public function __construct(private GameService $games, private StatisticsService $statistics) {}
+    public function __construct(
+        private GameService $games,
+        private StatisticsService $statistics,
+        private GameInsightsService $insights,
+    ) {}
 
-    public function data($viewDate, $runsOrder, bool $editing, bool $hasSource, $sourceDate): array
+    public function data(string $page, $viewDate, $runsOrder, bool $editing, bool $hasSource, $sourceDate): array
     {
         $gameDate = $this->games->gameDate();
 
@@ -51,7 +55,7 @@ class AdminDashboardService
         $runsOrder = $runsOrder === 'asc' ? 'asc' : 'desc';
         $seededRuns = DB::table('daily_challenges')->where('seeded', true)
             ->orderBy('date', $runsOrder)->paginate(10, ['*'], 'runs_page')
-            ->withPath(route('admin.dashboard', absolute: false))->withQueryString()->fragment('manage-runs');
+            ->withPath(route('admin.seeded-runs', absolute: false))->withQueryString()->fragment('manage-runs');
         $source = null;
         if ($hasSource) {
             $source = DB::table('daily_challenges')->where('seeded', true)
@@ -87,12 +91,13 @@ class AdminDashboardService
         $perfectScoreStats = $this->statistics->getPerfectScoreStats($gameDate);
         $dailyPlaysPerDay = $this->statistics->getDailyPlaysPerDayAverage($gameDate);
         $allTimeAverageScore = $this->statistics->getAllTimeAverageScore();
+        $insights = $page === 'stats' ? $this->insights->build($gameDate) : null;
 
         return compact(
-            'date', 'gameDate', 'totalGames', 'practiceToday', 'results', 'cards', 'counts', 'correct', 'modeTotals',
+            'page', 'date', 'gameDate', 'totalGames', 'practiceToday', 'results', 'cards', 'counts', 'correct', 'modeTotals',
             'seededRuns', 'runsOrder', 'source', 'sourceCards', 'sourceEmojis', 'editing', 'eligibleCards', 'logos',
             'firstTenCopied', 'scoresShared', 'totalScoresShared', 'allTimeDurations', 'dailyDurations',
-            'perfectScoreStats', 'dailyPlaysPerDay', 'allTimeAverageScore', 'allCardsMap',
+            'perfectScoreStats', 'dailyPlaysPerDay', 'allTimeAverageScore', 'allCardsMap', 'insights',
         );
     }
 }

@@ -482,4 +482,85 @@ class AdminTest extends TestCase
         $this->withSession($session)->getJson('/admin/stat-history?metric=games&days=1')
             ->assertOk()->assertExactJson(['data' => [['date' => '2026-03-20', 'value' => 0]]]);
     }
+
+    private function insertResult(array $overrides): void
+    {
+        DB::table('game_results')->insert(array_merge([
+            'submission_id' => (string) Str::uuid(), 'device_id' => null, 'date' => '2026-03-19',
+            'hard_mode' => false, 'score' => 5, 'first_ten' => false, 'score_copied' => false,
+            'answers' => json_encode(array_fill(0, 10, true)), 'duration_ms' => 50000,
+            'created_at' => '2026-03-19 12:00:00', 'updated_at' => now(),
+        ], $overrides));
+    }
+
+    public function test_device_stat_history_splits_daily_devices_into_new_and_returning(): void
+    {
+        Carbon::setTestNow('2026-03-20 07:00:00 UTC');
+        $hash = Hash::make('a-long-password');
+        $id = DB::table('admin_accounts')->insertGetId([
+            'username' => 'admin', 'password' => $hash, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $session = ['admin' => ['id' => $id, 'password_hash' => $hash]];
+        $this->insertResult(['device_id' => 'a', 'date' => '2026-03-19']);
+        $this->insertResult(['device_id' => 'a', 'date' => '2026-03-20']);
+        $this->insertResult(['device_id' => 'b', 'date' => '2026-03-20']);
+
+        $history = fn (string $metric) => collect($this->withSession($session)
+            ->getJson("/admin/stat-history?metric={$metric}&days=3")->assertOk()->json('data'))->pluck('value', 'date');
+
+        $this->assertSame(0, $history('activeDevices')['2026-03-18']);
+        $this->assertSame(1, $history('activeDevices')['2026-03-19']);
+        $this->assertSame(2, $history('activeDevices')['2026-03-20']);
+        $this->assertSame(1, $history('newDevices')['2026-03-19']);
+        $this->assertSame(1, $history('newDevices')['2026-03-20']);
+        $this->assertSame(0, $history('returningDevices')['2026-03-19']);
+        $this->assertSame(1, $history('returningDevices')['2026-03-20']);
+    }
+
+    public function test_game_insights_flag_suspicious_submissions_and_ignore_missing_devices(): void
+    {
+        Carbon::setTestNow('2026-03-20 12:00:00 UTC');
+        $this->insertResult(['device_id' => 'fast', 'score' => 10, 'duration_ms' => 20000]);
+        $this->insertResult(['device_id' => 'slowperfect', 'score' => 10, 'duration_ms' => 40000]);
+        $this->insertResult(['device_id' => 'repeat']);
+        $this->insertResult(['device_id' => 'repeat']);
+        $this->insertResult(['device_id' => null, 'score' => 10, 'duration_ms' => null]);
+
+        $insights = app(\App\Services\GameInsightsService::class)->build('2026-03-20');
+
+        $this->assertSame(1, $insights['suspicious']['fastPerfects']);
+        $this->assertSame(2, $insights['suspicious']['repeatSubmissions']);
+        $this->assertSame(3, $insights['suspicious']['total']);
+        $this->assertSame(1, $insights['speed']['buckets'][0]['count']);
+        $this->assertSame(3, $insights['speed']['buckets'][1]['count']);
+    }
+
+    public function test_game_insights_count_new_returning_and_next_day_retention(): void
+    {
+        Carbon::setTestNow('2026-03-20 12:00:00 UTC');
+        $this->insertResult(['device_id' => 'returner', 'date' => '2026-03-18', 'created_at' => '2026-03-18 12:00:00']);
+        $this->insertResult(['device_id' => 'returner', 'date' => '2026-03-19', 'created_at' => '2026-03-19 12:00:00']);
+        $this->insertResult(['device_id' => 'newcomer', 'date' => '2026-03-20', 'created_at' => '2026-03-20 12:00:00']);
+
+        $players = app(\App\Services\GameInsightsService::class)->build('2026-03-20')['players'];
+
+        $this->assertSame(2, $players['uniqueDevices']);
+        $this->assertEquals(0.0, $players['returningRate']);
+        $this->assertEquals(50.0, $players['retention'][0]['rate']);
+    }
+
+    public function test_stats_and_seeded_runs_pages_render_with_their_own_navigation(): void
+    {
+        Carbon::setTestNow('2026-03-20 12:00:00 UTC');
+        $hash = Hash::make('a-long-password');
+        $id = DB::table('admin_accounts')->insertGetId([
+            'username' => 'admin', 'password' => $hash, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $session = ['admin' => ['id' => $id, 'password_hash' => $hash]];
+
+        $this->withSession($session)->get('/admin')->assertOk()
+            ->assertSee('href="/admin/seeded-runs"', false)->assertSee('Suspicious', false);
+        $this->withSession($session)->get('/admin/seeded-runs')->assertOk()
+            ->assertSee('href="/admin/seeded-runs"', false)->assertDontSee('Suspicious', false);
+    }
 }
