@@ -932,7 +932,7 @@
       <button id="play-again" onClick="location.reload()">Play Again</button>
       <p id="copy-error" role="alert"></p>
       <div id="community-results"></div>
-      <div id="score-history">
+      <div id="score-history" hidden>
         <button
           type="button"
           class="community-header"
@@ -1065,6 +1065,7 @@
       const historyContent = document.getElementById('history-content');
       const historyStatus = document.getElementById('history-status');
       const historyGraph = document.getElementById('history-graph');
+      const scoreHistoryPanel = document.getElementById('score-history');
       let historyRequest = 0;
       let historyPromise = null;
 
@@ -1780,6 +1781,7 @@
               resultToCopy += ` ${hardMode ? '| Hard Mode ' : ''}| ${dateStr} | https://asmrandle.com`;
               gameArea.style.display = 'none';
               result.style.display = 'block';
+              scoreHistoryPanel.hidden = false;
               showCommunityResults();
               showResultBreakdown();
               prefetchScoreHistory();
@@ -1806,6 +1808,7 @@
               resultToCopy += ` ${hardMode ? '| Hard Mode ' : ''}| ${dateStr} | https://asmrandle.com`;
               gameArea.style.display = 'none';
               result.style.display = 'block';
+              scoreHistoryPanel.hidden = false;
               showCommunityResults();
               showResultBreakdown();
               prefetchScoreHistory();
@@ -1900,6 +1903,7 @@
       function showResults() {
         gameArea.style.display = 'none';
         result.style.display = 'block';
+        scoreHistoryPanel.hidden = gameType !== 1 || Boolean(previewDate);
         if (previewDate) {
           resultText.textContent = `${previewDate} preview | ${correctCount}/10 correct`;
         } else if (gameType === 1) {
@@ -1946,7 +1950,7 @@
           resultText.textContent = `You got ${correctCount}/10 correct.`;
         }
         showResultBreakdown();
-        if (!previewDate) prefetchScoreHistory();
+        if (gameType === 1 && !previewDate) prefetchScoreHistory();
       }
 
       // Runs may assign a specific printing to a card; fall back to the default printing otherwise.
