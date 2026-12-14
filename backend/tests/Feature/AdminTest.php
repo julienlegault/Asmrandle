@@ -537,7 +537,8 @@ class AdminTest extends TestCase
         $this->assertSame(2, $insights['suspicious']['repeatSubmissions']);
         $this->assertSame(3, $insights['suspicious']['total']);
         $this->assertSame(1, $insights['speed']['buckets'][0]['count']);
-        $this->assertSame(3, $insights['speed']['buckets'][1]['count']);
+        $this->assertSame(1, $insights['speed']['buckets'][1]['count']);
+        $this->assertSame(2, $insights['speed']['buckets'][3]['count']);
     }
 
     public function test_game_insights_keep_recent_rows_for_each_suspicious_category(): void
@@ -593,7 +594,30 @@ class AdminTest extends TestCase
 
         $this->withSession(['admin' => ['id' => $id, 'password_hash' => $hash]])
             ->get('/admin')->assertOk()
-            ->assertSee('<span class="stat-label">Most Accurate Speed</span><strong class="duration-value">30–59 s</strong>', false);
+            ->assertSee('<span class="stat-label">Most Accurate Speed</span><strong class="duration-value">33–40 s</strong>', false);
+    }
+
+    public function test_speed_bands_include_fractional_seconds_and_all_long_runs(): void
+    {
+        Carbon::setTestNow('2026-03-20 12:00:00 UTC');
+        $durations = [
+            [0, 32999], [33000, 40999], [41000, 49999], [50000, 55999],
+            [56000, 59999], [60000, 70999], [71000, 119999], [120000, 179999],
+            [180000, 299999], [300000, 600000],
+        ];
+        foreach ($durations as $index => $band) {
+            foreach ($band as $duration) {
+                $this->insertResult(['score' => $index + 1, 'duration_ms' => $duration]);
+            }
+        }
+        $this->insertResult(['score' => 10, 'duration_ms' => null]);
+
+        $buckets = app(GameInsightsService::class)->build('2026-03-20')['speed']['buckets'];
+        $this->assertCount(count($durations), $buckets);
+        foreach ($buckets as $index => $bucket) {
+            $this->assertSame(2, $bucket['count']);
+            $this->assertEquals($index + 1, $bucket['averageScore']);
+        }
     }
 
     public function test_game_insights_count_new_returning_and_next_day_retention(): void

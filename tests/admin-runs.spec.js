@@ -202,7 +202,7 @@ for (const { zone, width, reset, peak, peakCount } of [
       );
       await expect(insights.getByRole('button', { name: /Score Gap/ })).toContainText('+1.00');
       await expect(insights.getByRole('button', { name: /Most Accurate Speed/ })).toContainText(
-        'Under 30 s'
+        'Under 33 s'
       );
 
       const open = async (card, title) => {
@@ -234,7 +234,18 @@ for (const { zone, width, reset, peak, peakCount } of [
       await expect(dialog.locator('tbody tr')).toHaveCount(2);
       await close(dialog);
       dialog = await open('Most Accurate Speed', 'Speed vs accuracy');
-      await expect(dialog.locator('tbody tr')).toHaveCount(6);
+      await expect(dialog.locator('tbody tr td:first-child')).toHaveText([
+        'Under 33 s',
+        '33–40 s',
+        '41–49 s',
+        '50–55 s',
+        '56–59 s',
+        '60–70 s',
+        '71 s–<2 min',
+        '2–<3 min',
+        '3–<5 min',
+        '5 min+',
+      ]);
       await close(dialog);
       dialog = await open('Flagged submissions', 'Flagged submissions');
       await expect(dialog.locator('tbody tr')).toHaveCount(3);

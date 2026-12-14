@@ -16,12 +16,16 @@ class GameInsightsService
     private const SUSPICIOUS_ROWS = 20;
 
     private const SPEED_BUCKETS = [
-        ['label' => 'Under 30 s', 'max' => 30],
-        ['label' => '30–59 s', 'max' => 60],
-        ['label' => '60–89 s', 'max' => 90],
-        ['label' => '90–119 s', 'max' => 120],
-        ['label' => '2–3 min', 'max' => 180],
-        ['label' => '3 min +', 'max' => null],
+        ['label' => 'Under 33 s', 'max' => 33],
+        ['label' => '33–40 s', 'max' => 41],
+        ['label' => '41–49 s', 'max' => 50],
+        ['label' => '50–55 s', 'max' => 56],
+        ['label' => '56–59 s', 'max' => 60],
+        ['label' => '60–70 s', 'max' => 71],
+        ['label' => '71 s–<2 min', 'max' => 120],
+        ['label' => '2–<3 min', 'max' => 180],
+        ['label' => '3–<5 min', 'max' => 300],
+        ['label' => '5 min+', 'max' => null],
     ];
 
     private const SPREAD_BUCKETS = [
