@@ -84,6 +84,20 @@ class AdminDashboardService
             }
         }
 
+        $hardestQuestion = null;
+        $totalDailyGames = array_sum($modeTotals);
+        if ($totalDailyGames > 0) {
+            foreach (array_chunk($cards, 2) as $index => $pair) {
+                $right = $correct[0][$index] + $correct[1][$index];
+                if ($hardestQuestion === null || $right < $hardestQuestion['correct']) {
+                    $hardestQuestion = ['number' => $index + 1, 'correct' => $right];
+                }
+            }
+        }
+        if ($hardestQuestion !== null) {
+            $hardestQuestion['percentage'] = $hardestQuestion['correct'] / $totalDailyGames * 100;
+        }
+
         // Calculate statistics for the top section
         $scoresShared = $results->where('score_copied', true)->count();
         $firstTenCopied = $results->where('first_ten', true)->where('score_copied', true)->isNotEmpty();
@@ -94,7 +108,7 @@ class AdminDashboardService
         $insights = $page === 'stats' ? $this->insights->build($gameDate) : null;
 
         return compact(
-            'page', 'date', 'gameDate', 'totalGames', 'practiceToday', 'results', 'cards', 'counts', 'correct', 'modeTotals',
+            'page', 'date', 'gameDate', 'totalGames', 'practiceToday', 'results', 'cards', 'counts', 'correct', 'modeTotals', 'hardestQuestion',
             'seededRuns', 'runsOrder', 'source', 'sourceCards', 'sourceEmojis', 'editing', 'eligibleCards', 'logos',
             'firstTenCopied', 'scoresShared', 'totalScoresShared', 'allTimeDurations', 'dailyDurations',
             'perfectScoreStats', 'dailyPlaysPerDay', 'allTimeAverageScore', 'allCardsMap', 'insights',

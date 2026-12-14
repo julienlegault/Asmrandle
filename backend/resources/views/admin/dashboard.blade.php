@@ -30,6 +30,9 @@
         .stat strong.duration-value { font-size: 1.25rem; overflow-wrap: anywhere; }
         .stat-label { font-size: 0.9rem; color: #c3c6d1; }
         .daily-summary { margin: 1rem 0; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
+        .daily-summary button.stat { border: 0; color: inherit; width: 100%; }
+        .daily-summary button.stat:hover { background: #252c3c; }
+        .daily-summary button .stat-label { display: block; }
         .daily-legend { display: flex; gap: 1rem; margin-bottom: 1rem; font-size: 0.9rem; }
         
         /* Stat graph modal */
@@ -43,10 +46,22 @@
         .stat-graph-tooltip.visible { display: block; }
         .stat-graph-modal-close { position: absolute; top: 1rem; right: 1rem; background: none; border: none; color: #f4f4f6; font-size: 1.5rem; cursor: pointer; padding: 0.25rem 0.5rem; }
         .stat-graph-modal-close:hover { color: #aaa; }
+        .daily-detail-dialog { position: fixed; margin: auto; width: calc(100% - 2rem); max-width: 900px; max-height: 85vh; overflow-y: auto; border: 0; border-radius: .6rem; padding: 1.5rem; background: #242735; color: #f4f4f6; }
+        .daily-detail-dialog::backdrop { background: rgba(0,0,0,0.75); }
+        .daily-detail-dialog h2 { margin: 0 2rem 1rem 0; }
+        .daily-score-dialog .chart { height: min(45vh, 360px); }
+        .daily-score-dialog .bars { height: calc(100% - 3rem); }
         
-        /* Two-column layout for daily stats and schedule run */
+        /* Content panels */
         .content-row { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; margin-bottom: 2rem; }
         @media (max-width: 1000px) { .content-row { grid-template-columns: 1fr; } }
+        @media (min-width: 701px) {
+            main { max-width: none; padding: 1rem; }
+            .stat-graph-modal-content { max-width: 94vw; }
+            .stat-graph-container { height: 60vh; }
+            .daily-detail-dialog { max-width: 94vw; }
+            .content-row { grid-template-columns: 1fr; }
+        }
         
         .chart { display: flex; height: 190px; gap: .5rem; align-items: end; border-bottom: 1px solid #aaa; }
         .bar-group { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: end; text-align: center; font-size: .75rem; }
@@ -247,7 +262,7 @@
     
     @endif
     
-    <!-- Two-column content: Daily stats and Schedule run -->
+    <!-- Daily stats and Schedule run -->
     <div class="content-row">
         @if ($page === 'stats')
         <!-- Daily stats panel -->
@@ -262,14 +277,18 @@
             <p id="daily-load-error" class="errors" role="alert" hidden></p>
             <div class="daily-content">
             <div class="stats-grid daily-summary">
-                <div class="stat"><div class="stat-label">Daily games</div><strong>{{ number_format($results->count()) }}</strong></div>
+                <button type="button" class="stat" data-daily-dialog="daily-scores-dialog" aria-haspopup="dialog" aria-controls="daily-scores-dialog"><span class="stat-label">Daily games</span><strong>{{ number_format($results->count()) }}</strong></button>
                 <div class="stat"><div class="stat-label">Practice games</div><strong>{{ number_format($practiceToday) }}</strong></div>
                 <div class="stat"><div class="stat-label">First 10 copied</div><strong>{{ $firstTenCopied ? '✓' : '—' }}</strong></div>
                 <div class="stat"><div class="stat-label">Scores Shared</div><strong>{{ number_format($scoresShared) }}</strong></div>
                 <div class="stat"><div class="stat-label">Speedy Runs</div><strong>{{ number_format($dailyDurations['speedy']) }}</strong></div>
                 <div class="stat"><div class="stat-label">Fastest Run</div><strong class="duration-value">{{ $dailyDurations['fastest'] === null ? '—' : number_format($dailyDurations['fastest'] / 1000, 1).' s' }}</strong></div>
                 <div class="stat"><div class="stat-label">Average Run Duration</div><strong class="duration-value">{{ $dailyDurations['average'] === null ? '—' : number_format($dailyDurations['average'] / 1000, 1).' s' }}</strong></div>
+                <button type="button" class="stat" data-daily-dialog="daily-run-dialog" aria-haspopup="dialog" aria-controls="daily-run-dialog"><span class="stat-label">Hardest Question</span><strong class="duration-value">{{ $hardestQuestion === null ? '—' : $hardestQuestion['number'].': '.number_format($hardestQuestion['percentage'], 1).'%' }}</strong></button>
             </div>
+            <dialog id="daily-scores-dialog" class="daily-detail-dialog daily-score-dialog" aria-labelledby="daily-scores-title">
+            <button type="button" class="stat-graph-modal-close" data-close-daily-dialog aria-label="Close">×</button>
+            <h2 id="daily-scores-title">Daily games — {{ $date }}</h2>
             <div class="daily-legend">
                 <div><span class="legend"><span class="regular"></span> Regular</span></div>
                 <div><span class="legend"><span class="hard"></span> Hard</span></div>
@@ -303,9 +322,11 @@
                     </div>
                 @endforeach
             </div>
-            
-            <!-- Daily run section -->
-            <h3 style="margin-top: 2rem; margin-bottom: 1rem;">Daily Run</h3>
+            </dialog>
+
+            <dialog id="daily-run-dialog" class="daily-detail-dialog" aria-labelledby="daily-run-title">
+            <button type="button" class="stat-graph-modal-close" data-close-daily-dialog aria-label="Close">×</button>
+            <h2 id="daily-run-title">Daily Run — {{ $date }}</h2>
             @if (count($cards) === 0)
                 <p>The daily challenge has not been started yet.</p>
             @else
@@ -336,6 +357,7 @@
                     @endforeach
                 </div>
             @endif
+            </dialog>
             </div>
         </div>
         
@@ -1147,6 +1169,22 @@
     history.replaceState({ ...history.state, adminPartial: true }, '', location.href);
 
     @if ($page === 'stats')
+    dailyPanel.addEventListener('click', event => {
+        const trigger = event.target.closest('[data-daily-dialog]');
+        if (trigger) {
+            document.getElementById(trigger.dataset.dailyDialog).showModal();
+            return;
+        }
+        const dialog = event.target.closest('.daily-detail-dialog');
+        if (!dialog) return;
+        if (event.target.closest('[data-close-daily-dialog]')) {
+            dialog.close();
+        } else if (event.target === dialog) {
+            const rect = dialog.getBoundingClientRect();
+            if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) dialog.close();
+        }
+    });
+
     async function loadDaily(url, addHistory) {
         dailyRequest?.abort();
         const request = new AbortController();

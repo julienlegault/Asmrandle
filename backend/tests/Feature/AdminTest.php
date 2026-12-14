@@ -95,6 +95,7 @@ class AdminTest extends TestCase
         foreach ([[false, true], [false, false], [true, true]] as [$hard, $first]) {
             $answers = array_fill(0, 10, true);
             $answers[0] = $first;
+            $answers[3] = $answers[4] = ! $hard && $first;
             DB::table('game_results')->insert([
                 'submission_id' => (string) Str::uuid(), 'date' => '2026-03-15', 'hard_mode' => $hard,
                 'score' => count(array_filter($answers)), 'first_ten' => false,
@@ -110,7 +111,9 @@ class AdminTest extends TestCase
         $session = ['admin' => ['id' => $id, 'password_hash' => $hash]];
         $this->withSession($session)->get('/admin')->assertOk()
             ->assertViewHas('totalGames', 7 + 17966)->assertViewHas('practiceToday', 2)
-            ->assertViewHas('counts', [[0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]])
+            ->assertViewHas('counts', [[0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1], [0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0]])
+            ->assertViewHas('hardestQuestion', ['number' => 4, 'correct' => 1, 'percentage' => 1 / 3 * 100])
+            ->assertSee('4: 33.3%')
             ->assertSee('Regular correct: 50.0%')->assertSee('Hard correct: 100.0%')
             ->assertSee('Combined correct: 66.7%')->assertSee('0.2500%')
             ->assertDontSee('class="bar combined"')
@@ -118,7 +121,8 @@ class AdminTest extends TestCase
             ->assertSee('https://example.test/0.jpg');
         Carbon::setTestNow('2026-03-16 06:00:00 UTC');
         $this->withSession($session)->get('/admin')->assertOk()
-            ->assertViewHas('practiceToday', 1)->assertSee('The daily challenge has not been started yet.');
+            ->assertViewHas('practiceToday', 1)->assertViewHas('hardestQuestion', null)
+            ->assertSee('The daily challenge has not been started yet.');
     }
 
     public function test_login_attempts_are_rate_limited(): void

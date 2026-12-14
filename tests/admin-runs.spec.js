@@ -46,7 +46,7 @@ function renderDashboard(query = '', page = 'seeded') {
                 'hard_mode' => false, 'score' => $offset === -1 ? 10 : 9,
                 'first_ten' => $offset === -1, 'score_copied' => true,
                 'duration_ms' => $offset === -1 ? 42000 : 65000,
-                'answers' => json_encode(array_fill(0, 10, true)),
+                'answers' => json_encode(array_merge([$offset === -1], array_fill(0, 9, true))),
                 'created_at' => now(), 'updated_at' => now(),
             ]);
         }
@@ -71,6 +71,64 @@ function renderDashboard(query = '', page = 'seeded') {
     encoding: 'utf8',
   });
 }
+
+test('desktop admin pages use the screen and stats graphs retain a clickable backdrop', async ({
+  page,
+}) => {
+  const statsHtml = renderDashboard('', 'stats');
+  const seededHtml = renderDashboard('', 'seeded');
+  await page.route('http://admin.test/admin/stat-history?*', (route) =>
+    route.fulfill({
+      json: { data: [{ date: '2026-03-18', value: 2 }] },
+    })
+  );
+  await page.route('http://admin.test/admin', (route) =>
+    route.fulfill({ contentType: 'text/html', body: statsHtml })
+  );
+  await page.route('http://admin.test/admin/seeded-runs', (route) =>
+    route.fulfill({ contentType: 'text/html', body: seededHtml })
+  );
+  await page.route('https://example.test/**', (route) => route.abort());
+
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto('http://admin.test/admin');
+  const main = page.locator('main');
+  expect((await main.boundingBox()).width).toBe(1600);
+  const daily = await page.locator('.daily-stats').boundingBox();
+  const insights = await page.locator('.insights').boundingBox();
+  expect(insights.y).toBeGreaterThanOrEqual(daily.y + daily.height);
+  expect(insights.width).toBeCloseTo(daily.width, 0);
+
+  const overlay = page.locator('#stat-graph-modal');
+  const graph = page.locator('.stat-graph-container');
+  await page.locator('[data-metric="games"]').click();
+  await expect(page.locator('#stat-graph-loading')).toBeHidden();
+  const backdrop = await overlay.boundingBox();
+  const dialog = await page.locator('.stat-graph-modal-content').boundingBox();
+  const graphBox = await graph.boundingBox();
+  expect(backdrop).toMatchObject({ x: 0, y: 0, width: 1600, height: 900 });
+  expect(dialog.width).toBeGreaterThan(1400);
+  expect(graphBox.width).toBeGreaterThan(1300);
+  expect(graphBox.height).toBeGreaterThan(500);
+  await page.mouse.click(2, 2);
+  await expect(overlay).toBeHidden();
+
+  await page.goto('http://admin.test/admin/seeded-runs');
+  expect((await main.boundingBox()).width).toBe(1600);
+  expect((await page.locator('#seeded-editor').boundingBox()).width).toBeCloseTo(
+    (await page.locator('.admin-content').boundingBox()).width,
+    0
+  );
+
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto('http://admin.test/admin');
+  await expect(main).toHaveCSS('padding-left', '24px');
+  await page.locator('[data-metric="games"]').click();
+  await expect(page.locator('#stat-graph-loading')).toBeHidden();
+  await expect(graph).toHaveCSS('height', '350px');
+  await page.mouse.click(2, 2);
+  await expect(overlay).toBeHidden();
+});
 
 test('card suggestions support keyboard and pointer selection without covering controls', async ({
   page,
@@ -459,6 +517,68 @@ test('organizes selected cards and keeps their printings', async ({ page }) => {
   await assertPrinting(3);
 });
 
+for (const width of [360, 1600]) {
+  test(`daily result cards open current details at ${width}px`, async ({ page }) => {
+    const todayPage = renderDashboard('', 'stats');
+    const today = todayPage.match(/id="date-selector" value="([^"]+)"/)[1];
+    const date = new Date(`${today}T00:00:00Z`);
+    date.setUTCDate(date.getUTCDate() - 2);
+    const previousDate = date.toISOString().slice(0, 10);
+    const previousPage = renderDashboard(`date=${previousDate}`, 'stats');
+    await page.route('http://admin.test/admin**', (route) =>
+      route.fulfill({
+        contentType: 'text/html',
+        body: new URL(route.request().url()).searchParams.has('date') ? previousPage : todayPage,
+      })
+    );
+    await page.route('https://example.test/**', (route) => route.abort());
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('http://admin.test/admin');
+    const daily = page.locator('.daily-stats');
+    const games = daily.getByRole('button', { name: /Daily games/ });
+    const hardest = daily.getByRole('button', { name: /Hardest Question/ });
+    const scoresDialog = page.getByRole('dialog', { name: `Daily games — ${today}` });
+    await expect(daily.locator('.chart')).toBeHidden();
+    await expect(daily.locator('.pairs')).toBeHidden();
+    await expect(hardest.locator('strong')).toHaveText('—');
+    await games.focus();
+    await page.keyboard.press('Enter');
+    await expect(scoresDialog).toBeVisible();
+    await expect(scoresDialog.locator('.chart > .bar-group')).toHaveCount(11);
+    await expect(scoresDialog.locator('.chart')).toHaveAttribute(
+      'aria-label',
+      /10: 0 regular, 0 hard/
+    );
+    expect((await scoresDialog.boundingBox()).width).toBeLessThan(width);
+    await page.keyboard.press('Escape');
+    await expect(scoresDialog).toBeHidden();
+    await expect(games).toBeFocused();
+    await hardest.click();
+    const emptyRun = page.getByRole('dialog', { name: `Daily Run — ${today}` });
+    await expect(emptyRun.locator('.pair').first().locator('.combined')).toHaveText('N/A');
+    await emptyRun.getByRole('button', { name: 'Close' }).click();
+
+    await page.locator('#date-selector').fill(previousDate);
+    await expect(hardest.locator('strong')).toHaveText('1: 0.0%');
+    await games.click();
+    const historicalScores = page.getByRole('dialog', { name: `Daily games — ${previousDate}` });
+    await expect(historicalScores.locator('.chart')).toHaveAttribute(
+      'aria-label',
+      /9: 1 regular, 0 hard/
+    );
+    await page.mouse.click(1, 1);
+    await expect(historicalScores).toBeHidden();
+    await hardest.click();
+    const run = page.getByRole('dialog', { name: `Daily Run — ${previousDate}` });
+    await expect(run).toBeVisible();
+    await expect(run.locator('.pair')).toHaveCount(10);
+    await expect(run.locator('.pair').first().locator('.combined')).toHaveText('0.0%');
+    await run.getByRole('button', { name: 'Close' }).click();
+    await expect(run).toBeHidden();
+    await expect(hardest).toBeFocused();
+  });
+}
+
 test('changing dates updates daily results without losing editor state and supports history', async ({
   page,
 }) => {
@@ -505,12 +625,11 @@ test('changing dates updates daily results without losing editor state and suppo
     'Speedy Runs',
     'Fastest Run',
     'Average Run Duration',
+    'Hardest Question',
   ];
   await expect(cards.locator('.stat-label')).toHaveText(labels);
-  await expect(cards.locator('strong')).toHaveText(['0', '0', '—', '0', '0', '—', '—']);
-  expect((await daily.locator('.daily-summary').boundingBox()).y).toBeLessThan(
-    (await daily.locator('.chart').boundingBox()).y
-  );
+  await expect(cards.locator('strong')).toHaveText(['0', '0', '—', '0', '0', '—', '—', '—']);
+  await expect(daily.locator('.chart')).toBeHidden();
   await expect(page.locator('.all-time-stats .stat-label')).toHaveText([
     'Completed games, all time',
     'Scores Shared',
@@ -539,7 +658,16 @@ test('changing dates updates daily results without losing editor state and suppo
   });
   await page.locator('#date-selector').fill(yesterday);
   await expect(cards.locator('.stat-label')).toHaveText(labels);
-  await expect(cards.locator('strong')).toHaveText(['1', '0', '✓', '1', '1', '42.0 s', '42.0 s']);
+  await expect(cards.locator('strong')).toHaveText([
+    '1',
+    '0',
+    '✓',
+    '1',
+    '1',
+    '42.0 s',
+    '42.0 s',
+    '1: 100.0%',
+  ]);
   await expect(
     page
       .locator('.all-time-stats .stat')
@@ -553,13 +681,40 @@ test('changing dates updates daily results without losing editor state and suppo
 
   await page.locator('#date-selector').fill(older);
   await expect(cards.locator('.stat-label')).toHaveText(labels);
-  await expect(cards.locator('strong')).toHaveText(['1', '0', '—', '1', '0', '65.0 s', '65.0 s']);
+  await expect(cards.locator('strong')).toHaveText([
+    '1',
+    '0',
+    '—',
+    '1',
+    '0',
+    '65.0 s',
+    '65.0 s',
+    '1: 0.0%',
+  ]);
   await page.goBack();
   await expect(page.locator('#date-selector')).toHaveValue(yesterday);
-  await expect(cards.locator('strong')).toHaveText(['1', '0', '✓', '1', '1', '42.0 s', '42.0 s']);
+  await expect(cards.locator('strong')).toHaveText([
+    '1',
+    '0',
+    '✓',
+    '1',
+    '1',
+    '42.0 s',
+    '42.0 s',
+    '1: 100.0%',
+  ]);
   await page.goForward();
   await expect(page.locator('#date-selector')).toHaveValue(older);
-  await expect(cards.locator('strong')).toHaveText(['1', '0', '—', '1', '0', '65.0 s', '65.0 s']);
+  await expect(cards.locator('strong')).toHaveText([
+    '1',
+    '0',
+    '—',
+    '1',
+    '0',
+    '65.0 s',
+    '65.0 s',
+    '1: 0.0%',
+  ]);
 
   fail = true;
   await page.locator('#date-selector').fill(today);
@@ -579,7 +734,7 @@ test('changing dates updates daily results without losing editor state and suppo
   try {
     await page.goBack();
     await expect(page.locator('#date-selector')).toHaveValue(today);
-    await expect(cards.locator('strong')).toHaveText(['0', '0', '—', '0', '0', '—', '—']);
+    await expect(cards.locator('strong')).toHaveText(['0', '0', '—', '0', '0', '—', '—', '—']);
   } finally {
     release();
   }
