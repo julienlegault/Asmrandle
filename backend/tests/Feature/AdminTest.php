@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Services\GameInsightsService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -526,7 +527,7 @@ class AdminTest extends TestCase
         $this->insertResult(['device_id' => 'repeat']);
         $this->insertResult(['device_id' => null, 'score' => 10, 'duration_ms' => null]);
 
-        $insights = app(\App\Services\GameInsightsService::class)->build('2026-03-20');
+        $insights = app(GameInsightsService::class)->build('2026-03-20');
 
         $this->assertSame(1, $insights['suspicious']['fastPerfects']);
         $this->assertSame(2, $insights['suspicious']['repeatSubmissions']);
@@ -542,7 +543,7 @@ class AdminTest extends TestCase
         $this->insertResult(['device_id' => 'returner', 'date' => '2026-03-19', 'created_at' => '2026-03-19 12:00:00']);
         $this->insertResult(['device_id' => 'newcomer', 'date' => '2026-03-20', 'created_at' => '2026-03-20 12:00:00']);
 
-        $players = app(\App\Services\GameInsightsService::class)->build('2026-03-20')['players'];
+        $players = app(GameInsightsService::class)->build('2026-03-20')['players'];
 
         $this->assertSame(2, $players['uniqueDevices']);
         $this->assertEquals(0.0, $players['returningRate']);

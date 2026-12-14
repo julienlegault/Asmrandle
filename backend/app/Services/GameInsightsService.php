@@ -8,9 +8,13 @@ use Illuminate\Support\Facades\DB;
 class GameInsightsService
 {
     private const WINDOW_DAYS = 30;
+
     private const FAST_PERFECT_MS = 33000;
+
     private const MAX_DAILY_SUBMISSIONS = 1;
+
     private const SUSPICIOUS_ROWS = 20;
+
     private const SPEED_BUCKETS = [
         ['label' => 'Under 30 s', 'max' => 30],
         ['label' => '30–59 s', 'max' => 60],
@@ -19,6 +23,7 @@ class GameInsightsService
         ['label' => '2–3 min', 'max' => 180],
         ['label' => '3 min +', 'max' => null],
     ];
+
     private const SPREAD_BUCKETS = [
         ['label' => '1 day', 'min' => 1, 'max' => 1],
         ['label' => '2–3 days', 'min' => 2, 'max' => 3],
