@@ -2,13 +2,14 @@ const { test, expect } = require('@playwright/test');
 const { execFileSync } = require('node:child_process');
 const path = require('node:path');
 
-function renderDashboard(query = '', page = 'seeded') {
+function renderDashboard(query = '', page = 'seeded', setup = '') {
   const php = `
         require 'vendor/autoload.php';
         $app = require 'bootstrap/app.php';
         $app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap();
         Illuminate\\Support\\Facades\\Artisan::call('migrate', ['--force' => true]);
         view()->share('errors', new Illuminate\\Support\\ViewErrorBag());
+        ${setup}
         $gameDate = Illuminate\\Support\\Carbon::now('UTC')->subHours(6)->startOfDay();
         $cards = array_fill(0, 20, [
             'name' => 'an-extraordinarily-long-card-name-without-spaces',
@@ -39,14 +40,14 @@ function renderDashboard(query = '', page = 'seeded') {
                 'created_at' => now(), 'updated_at' => now(),
             ]);
         }
-        foreach ([-1, -2] as $offset) {
+        foreach (($skipDefaultResults ?? false) ? [] : [-1, -2] as $offset) {
             Illuminate\\Support\\Facades\\DB::table('game_results')->insert([
                 'submission_id' => (string) Illuminate\\Support\\Str::uuid(),
                 'date' => $gameDate->copy()->addDays($offset)->toDateString(),
                 'hard_mode' => false, 'score' => $offset === -1 ? 10 : 9,
                 'first_ten' => $offset === -1, 'score_copied' => true,
                 'duration_ms' => $offset === -1 ? 42000 : 65000,
-                'answers' => json_encode(array_fill(0, 10, true)),
+                'answers' => json_encode(array_merge([$offset === -1], array_fill(0, 9, true))),
                 'created_at' => now(), 'updated_at' => now(),
             ]);
         }
@@ -71,6 +72,219 @@ function renderDashboard(query = '', page = 'seeded') {
     encoding: 'utf8',
   });
 }
+
+test('desktop admin pages use the screen and stats graphs retain a clickable backdrop', async ({
+  page,
+}) => {
+  const statsHtml = renderDashboard('', 'stats');
+  const seededHtml = renderDashboard('', 'seeded');
+  await page.route('http://admin.test/admin/stat-history?*', (route) =>
+    route.fulfill({
+      json: { data: [{ date: '2026-03-18', value: 2 }] },
+    })
+  );
+  await page.route('http://admin.test/admin', (route) =>
+    route.fulfill({ contentType: 'text/html', body: statsHtml })
+  );
+  await page.route('http://admin.test/admin/seeded-runs', (route) =>
+    route.fulfill({ contentType: 'text/html', body: seededHtml })
+  );
+  await page.route('https://example.test/**', (route) => route.abort());
+
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto('http://admin.test/admin');
+  const main = page.locator('main');
+  expect((await main.boundingBox()).width).toBe(1600);
+  const daily = await page.locator('.daily-stats').boundingBox();
+  const insights = await page.locator('.insights').boundingBox();
+  expect(insights.y).toBeGreaterThanOrEqual(daily.y + daily.height);
+  expect(insights.width).toBeCloseTo(daily.width, 0);
+
+  const overlay = page.locator('#stat-graph-modal');
+  const graph = page.locator('.stat-graph-container');
+  await page.locator('[data-metric="games"]').click();
+  await expect(page.locator('#stat-graph-loading')).toBeHidden();
+  const backdrop = await overlay.boundingBox();
+  const dialog = await page.locator('.stat-graph-modal-content').boundingBox();
+  const graphBox = await graph.boundingBox();
+  expect(backdrop).toMatchObject({ x: 0, y: 0, width: 1600, height: 900 });
+  expect(dialog.width).toBeGreaterThan(1400);
+  expect(graphBox.width).toBeGreaterThan(1300);
+  expect(graphBox.height).toBeGreaterThan(500);
+  await page.mouse.click(2, 2);
+  await expect(overlay).toBeHidden();
+
+  await page.goto('http://admin.test/admin/seeded-runs');
+  expect((await main.boundingBox()).width).toBe(1600);
+  expect((await page.locator('#seeded-editor').boundingBox()).width).toBeCloseTo(
+    (await page.locator('.admin-content').boundingBox()).width,
+    0
+  );
+
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto('http://admin.test/admin');
+  await expect(main).toHaveCSS('padding-left', '24px');
+  await page.locator('[data-metric="games"]').click();
+  await expect(page.locator('#stat-graph-loading')).toBeHidden();
+  await expect(graph).toHaveCSS('height', '350px');
+  await page.mouse.click(2, 2);
+  await expect(overlay).toBeHidden();
+});
+
+test('clickable stat cards have a visual cue on desktop and mobile', async ({ page }) => {
+  const html = renderDashboard('', 'stats');
+  await page.route('http://admin.test/admin', (route) =>
+    route.fulfill({ contentType: 'text/html', body: html })
+  );
+  await page.goto('http://admin.test/admin');
+  for (const width of [360, 1600]) {
+    await page.setViewportSize({ width, height: 800 });
+    const styles = await page.locator('.stat').evaluateAll((cards) =>
+      cards.map((card) => ({
+        clickable: card.hasAttribute('data-metric') || card.hasAttribute('data-detail-dialog'),
+        border: getComputedStyle(card).boxShadow,
+        cursor: getComputedStyle(card).cursor,
+      }))
+    );
+    expect(styles.some((card) => card.clickable)).toBe(true);
+    expect(styles.some((card) => !card.clickable)).toBe(true);
+    for (const card of styles) {
+      expect(card.border === 'none').toBe(!card.clickable);
+      expect(card.cursor === 'pointer').toBe(card.clickable);
+    }
+  }
+});
+
+const insightsSetup = `
+    Illuminate\\Support\\Carbon::setTestNow('2026-03-20 12:00:00 UTC');
+    foreach ([['2026-03-15 10:15:00', 6], ['2026-03-07 11:15:00', 4]] as [$time, $count]) {
+        for ($i = 0; $i < $count; $i++) {
+            Illuminate\\Support\\Facades\\DB::table('practice_plays')->insert(['created_at' => $time]);
+        }
+    }
+    foreach ([
+        ['2026-03-19', 'fast', false, 10, 20000],
+        ['2026-03-18', 'repeat', true, 10, 20000],
+        ['2026-03-18', 'repeat', false, 7, 40000],
+    ] as [$date, $device, $hard, $score, $duration]) {
+        Illuminate\\Support\\Facades\\DB::table('game_results')->insert([
+            'submission_id' => (string) Illuminate\\Support\\Str::uuid(), 'device_id' => $device,
+            'date' => $date, 'hard_mode' => $hard, 'score' => $score,
+            'answers' => json_encode(array_fill(0, 10, true)), 'duration_ms' => $duration,
+            'created_at' => $date.' 12:00:00', 'updated_at' => $date.' 12:00:00',
+        ]);
+    }
+`;
+
+for (const { zone, width, reset, peak, peakCount } of [
+  { zone: 'America/New_York', width: 360, reset: '02:00', peak: '06:00–07:00', peakCount: 10 },
+  { zone: 'Asia/Kathmandu', width: 1600, reset: '11:45', peak: '15:45–16:45', peakCount: 6 },
+]) {
+  test.describe(`insights in ${zone}`, () => {
+    test.use({ timezoneId: zone });
+
+    test('cards show local play times and open their corresponding details', async ({ page }) => {
+      const html = renderDashboard('', 'stats', insightsSetup);
+      await page.route('http://admin.test/admin', (route) =>
+        route.fulfill({ contentType: 'text/html', body: html })
+      );
+      await page.route('https://example.test/**', (route) => route.abort());
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto('http://admin.test/admin');
+      const insights = page.locator('.insights');
+      await expect(insights.locator('h3')).toHaveCount(0);
+      await expect(insights.locator('> p')).toHaveCount(0);
+      await expect(insights.getByRole('button', { name: /Most Common Playtime/ })).toContainText(
+        peak
+      );
+      await expect(insights.getByRole('button', { name: /Most Common Day/ })).toContainText(
+        'Sunday'
+      );
+      await expect(insights.getByRole('button', { name: /Score Gap/ })).toContainText('+1.00');
+      await expect(insights.getByRole('button', { name: /Most Accurate Speed/ })).toContainText(
+        'Under 33 s'
+      );
+
+      const open = async (card, title) => {
+        await insights.getByRole('button', { name: new RegExp(card) }).click();
+        const dialog = page.getByRole('dialog', { name: title, exact: true });
+        await expect(dialog).toBeVisible();
+        return dialog;
+      };
+      const close = async (dialog) => {
+        await dialog.getByRole('button', { name: 'Close' }).click();
+        await expect(dialog).toBeHidden();
+      };
+      let dialog = await open('7-day retention', 'Days played per device');
+      await expect(dialog.locator('tbody tr')).toHaveCount(5);
+      await close(dialog);
+      dialog = await open('Most Common Playtime', 'Play times');
+      await expect(dialog.locator('.hour-bar')).toHaveCount(24);
+      await expect(dialog.locator('.hour-bar').first()).toHaveAttribute('title', new RegExp(reset));
+      await expect(
+        dialog.locator('.hour-bar').filter({ hasText: peak.slice(0, 5) })
+      ).toHaveAttribute('title', `${peak}: ${peakCount} plays`);
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeHidden();
+      dialog = await open('Most Common Day', 'Average plays by game day');
+      await expect(dialog.locator('tr').filter({ hasText: 'Sunday' })).toContainText('1.5');
+      await expect(dialog.locator('tbody tr')).toHaveCount(7);
+      await close(dialog);
+      dialog = await open('Score Gap', 'Regular vs Hard');
+      await expect(dialog.locator('tbody tr')).toHaveCount(2);
+      await close(dialog);
+      dialog = await open('Most Accurate Speed', 'Speed vs accuracy');
+      await expect(dialog.locator('tbody tr td:first-child')).toHaveText([
+        'Under 33 s',
+        '33–40 s',
+        '41–49 s',
+        '50–55 s',
+        '56–59 s',
+        '60–70 s',
+        '71 s–<2 min',
+        '2–<3 min',
+        '3–<5 min',
+        '5 min+',
+      ]);
+      await close(dialog);
+      dialog = await open('Flagged submissions', 'Flagged submissions');
+      await expect(dialog.locator('tbody tr')).toHaveCount(3);
+      await close(dialog);
+      dialog = await open('Perfect under 33 s', 'Perfect under 33 s');
+      await expect(dialog.locator('tbody tr')).toHaveCount(2);
+      for (const row of await dialog.locator('tbody tr').all())
+        await expect(row).toContainText('Perfect under 33 s');
+      await close(dialog);
+      dialog = await open('Repeat submissions on a day', 'Repeat submissions on a day');
+      await expect(dialog.locator('tbody tr')).toHaveCount(2);
+      for (const row of await dialog.locator('tbody tr').all())
+        await expect(row).toContainText('Repeat submission that day');
+      await page.mouse.click(1, 1);
+      await expect(dialog).toBeHidden();
+    });
+  });
+}
+
+test('insight cards handle an empty data window', async ({ page }) => {
+  const html = renderDashboard('', 'stats', '$skipDefaultResults = true;');
+  await page.route('http://admin.test/admin', (route) =>
+    route.fulfill({ contentType: 'text/html', body: html })
+  );
+  await page.goto('http://admin.test/admin');
+  const insights = page.locator('.insights');
+  for (const card of [
+    'Most Common Playtime',
+    'Most Common Day',
+    'Score Gap',
+    'Most Accurate Speed',
+  ]) {
+    await expect(insights.getByRole('button', { name: new RegExp(card) })).toContainText('—');
+  }
+  await insights.getByRole('button', { name: /Flagged submissions/ }).click();
+  await expect(page.getByRole('dialog', { name: 'Flagged submissions' })).toContainText(
+    'No submissions in this category.'
+  );
+});
 
 test('card suggestions support keyboard and pointer selection without covering controls', async ({
   page,
@@ -459,6 +673,68 @@ test('organizes selected cards and keeps their printings', async ({ page }) => {
   await assertPrinting(3);
 });
 
+for (const width of [360, 1600]) {
+  test(`daily result cards open current details at ${width}px`, async ({ page }) => {
+    const todayPage = renderDashboard('', 'stats');
+    const today = todayPage.match(/id="date-selector" value="([^"]+)"/)[1];
+    const date = new Date(`${today}T00:00:00Z`);
+    date.setUTCDate(date.getUTCDate() - 2);
+    const previousDate = date.toISOString().slice(0, 10);
+    const previousPage = renderDashboard(`date=${previousDate}`, 'stats');
+    await page.route('http://admin.test/admin**', (route) =>
+      route.fulfill({
+        contentType: 'text/html',
+        body: new URL(route.request().url()).searchParams.has('date') ? previousPage : todayPage,
+      })
+    );
+    await page.route('https://example.test/**', (route) => route.abort());
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('http://admin.test/admin');
+    const daily = page.locator('.daily-stats');
+    const games = daily.getByRole('button', { name: /Daily games/ });
+    const hardest = daily.getByRole('button', { name: /Hardest Question/ });
+    const scoresDialog = page.getByRole('dialog', { name: `Daily games — ${today}` });
+    await expect(daily.locator('.chart')).toBeHidden();
+    await expect(daily.locator('.pairs')).toBeHidden();
+    await expect(hardest.locator('strong')).toHaveText('—');
+    await games.focus();
+    await page.keyboard.press('Enter');
+    await expect(scoresDialog).toBeVisible();
+    await expect(scoresDialog.locator('.chart > .bar-group')).toHaveCount(11);
+    await expect(scoresDialog.locator('.chart')).toHaveAttribute(
+      'aria-label',
+      /10: 0 regular, 0 hard/
+    );
+    expect((await scoresDialog.boundingBox()).width).toBeLessThan(width);
+    await page.keyboard.press('Escape');
+    await expect(scoresDialog).toBeHidden();
+    await expect(games).toBeFocused();
+    await hardest.click();
+    const emptyRun = page.getByRole('dialog', { name: `Daily Run — ${today}` });
+    await expect(emptyRun.locator('.pair').first().locator('.combined')).toHaveText('N/A');
+    await emptyRun.getByRole('button', { name: 'Close' }).click();
+
+    await page.locator('#date-selector').fill(previousDate);
+    await expect(hardest.locator('strong')).toHaveText('1: 0.0%');
+    await games.click();
+    const historicalScores = page.getByRole('dialog', { name: `Daily games — ${previousDate}` });
+    await expect(historicalScores.locator('.chart')).toHaveAttribute(
+      'aria-label',
+      /9: 1 regular, 0 hard/
+    );
+    await page.mouse.click(1, 1);
+    await expect(historicalScores).toBeHidden();
+    await hardest.click();
+    const run = page.getByRole('dialog', { name: `Daily Run — ${previousDate}` });
+    await expect(run).toBeVisible();
+    await expect(run.locator('.pair')).toHaveCount(10);
+    await expect(run.locator('.pair').first().locator('.combined')).toHaveText('0.0%');
+    await run.getByRole('button', { name: 'Close' }).click();
+    await expect(run).toBeHidden();
+    await expect(hardest).toBeFocused();
+  });
+}
+
 test('changing dates updates daily results without losing editor state and supports history', async ({
   page,
 }) => {
@@ -505,12 +781,11 @@ test('changing dates updates daily results without losing editor state and suppo
     'Speedy Runs',
     'Fastest Run',
     'Average Run Duration',
+    'Hardest Question',
   ];
   await expect(cards.locator('.stat-label')).toHaveText(labels);
-  await expect(cards.locator('strong')).toHaveText(['0', '0', '—', '0', '0', '—', '—']);
-  expect((await daily.locator('.daily-summary').boundingBox()).y).toBeLessThan(
-    (await daily.locator('.chart').boundingBox()).y
-  );
+  await expect(cards.locator('strong')).toHaveText(['0', '0', '—', '0', '0', '—', '—', '—']);
+  await expect(daily.locator('.chart')).toBeHidden();
   await expect(page.locator('.all-time-stats .stat-label')).toHaveText([
     'Completed games, all time',
     'Scores Shared',
@@ -539,7 +814,16 @@ test('changing dates updates daily results without losing editor state and suppo
   });
   await page.locator('#date-selector').fill(yesterday);
   await expect(cards.locator('.stat-label')).toHaveText(labels);
-  await expect(cards.locator('strong')).toHaveText(['1', '0', '✓', '1', '1', '42.0 s', '42.0 s']);
+  await expect(cards.locator('strong')).toHaveText([
+    '1',
+    '0',
+    '✓',
+    '1',
+    '1',
+    '42.0 s',
+    '42.0 s',
+    '1: 100.0%',
+  ]);
   await expect(
     page
       .locator('.all-time-stats .stat')
@@ -553,13 +837,40 @@ test('changing dates updates daily results without losing editor state and suppo
 
   await page.locator('#date-selector').fill(older);
   await expect(cards.locator('.stat-label')).toHaveText(labels);
-  await expect(cards.locator('strong')).toHaveText(['1', '0', '—', '1', '0', '65.0 s', '65.0 s']);
+  await expect(cards.locator('strong')).toHaveText([
+    '1',
+    '0',
+    '—',
+    '1',
+    '0',
+    '65.0 s',
+    '65.0 s',
+    '1: 0.0%',
+  ]);
   await page.goBack();
   await expect(page.locator('#date-selector')).toHaveValue(yesterday);
-  await expect(cards.locator('strong')).toHaveText(['1', '0', '✓', '1', '1', '42.0 s', '42.0 s']);
+  await expect(cards.locator('strong')).toHaveText([
+    '1',
+    '0',
+    '✓',
+    '1',
+    '1',
+    '42.0 s',
+    '42.0 s',
+    '1: 100.0%',
+  ]);
   await page.goForward();
   await expect(page.locator('#date-selector')).toHaveValue(older);
-  await expect(cards.locator('strong')).toHaveText(['1', '0', '—', '1', '0', '65.0 s', '65.0 s']);
+  await expect(cards.locator('strong')).toHaveText([
+    '1',
+    '0',
+    '—',
+    '1',
+    '0',
+    '65.0 s',
+    '65.0 s',
+    '1: 0.0%',
+  ]);
 
   fail = true;
   await page.locator('#date-selector').fill(today);
@@ -579,7 +890,7 @@ test('changing dates updates daily results without losing editor state and suppo
   try {
     await page.goBack();
     await expect(page.locator('#date-selector')).toHaveValue(today);
-    await expect(cards.locator('strong')).toHaveText(['0', '0', '—', '0', '0', '—', '—']);
+    await expect(cards.locator('strong')).toHaveText(['0', '0', '—', '0', '0', '—', '—', '—']);
   } finally {
     release();
   }

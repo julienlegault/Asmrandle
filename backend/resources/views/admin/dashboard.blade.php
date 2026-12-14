@@ -24,12 +24,15 @@
         .all-time-stats { margin-bottom: 2rem; }
         .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 1rem; }
         .stat { background: #1a1d26; border-radius: .4rem; padding: 1rem; text-align: center; }
-        .stat[data-metric] { cursor: pointer; transition: background 0.2s, transform 0.2s; }
-        .stat[data-metric]:hover { background: #252c3c; transform: translateY(-2px); }
+        .stat[data-metric], .stat[data-detail-dialog] { cursor: pointer; box-shadow: inset 0 0 0 1px #8bb9ff; transition: background 0.2s, transform 0.2s; }
+        .stat[data-metric]:hover, .stat[data-detail-dialog]:hover { background: #252c3c; transform: translateY(-2px); }
+        .stat[data-detail-dialog]:focus-visible { outline: 2px solid #a9caff; outline-offset: 2px; }
         .stat strong { display: block; font-size: 1.8rem; margin-top: 0.5rem; }
         .stat strong.duration-value { font-size: 1.25rem; overflow-wrap: anywhere; }
         .stat-label { font-size: 0.9rem; color: #c3c6d1; }
         .daily-summary { margin: 1rem 0; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
+        button.stat { border: 0; color: inherit; width: 100%; }
+        button.stat .stat-label { display: block; }
         .daily-legend { display: flex; gap: 1rem; margin-bottom: 1rem; font-size: 0.9rem; }
         
         /* Stat graph modal */
@@ -43,10 +46,22 @@
         .stat-graph-tooltip.visible { display: block; }
         .stat-graph-modal-close { position: absolute; top: 1rem; right: 1rem; background: none; border: none; color: #f4f4f6; font-size: 1.5rem; cursor: pointer; padding: 0.25rem 0.5rem; }
         .stat-graph-modal-close:hover { color: #aaa; }
+        .detail-dialog { position: fixed; margin: auto; width: calc(100% - 2rem); max-width: 900px; max-height: 85vh; overflow-y: auto; border: 0; border-radius: .6rem; padding: 1.5rem; background: #242735; color: #f4f4f6; }
+        .detail-dialog::backdrop { background: rgba(0,0,0,0.75); }
+        .detail-dialog h2 { margin: 0 2rem 1rem 0; }
+        .daily-score-dialog .chart { height: min(45vh, 360px); }
+        .daily-score-dialog .bars { height: calc(100% - 3rem); }
         
-        /* Two-column layout for daily stats and schedule run */
+        /* Content panels */
         .content-row { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; margin-bottom: 2rem; }
         @media (max-width: 1000px) { .content-row { grid-template-columns: 1fr; } }
+        @media (min-width: 701px) {
+            main { max-width: none; padding: 1rem; }
+            .stat-graph-modal-content { max-width: 94vw; }
+            .stat-graph-container { height: 60vh; }
+            .detail-dialog { max-width: 94vw; }
+            .content-row { grid-template-columns: 1fr; }
+        }
         
         .chart { display: flex; height: 190px; gap: .5rem; align-items: end; border-bottom: 1px solid #aaa; }
         .bar-group { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: end; text-align: center; font-size: .75rem; }
@@ -166,14 +181,13 @@
         }
 
         /* Stats insights */
-        .insight-section { margin-top: 2rem; }
-        .insight-section h3 { margin-bottom: .5rem; }
+        .insight-table-scroll, .hour-chart-scroll { overflow-x: auto; }
         .insight-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
         .insight-table th, .insight-table td { padding: .35rem .5rem; text-align: left; border-bottom: 1px solid #343a4f; }
         .insight-table code { font-size: .8rem; word-break: break-all; }
         .meter { display: block; height: .6rem; min-width: 6rem; background: #343a4f; border-radius: .3rem; overflow: hidden; }
         .meter > span { display: block; height: 100%; background: #6aa9ff; }
-        .hour-chart { display: grid; grid-template-columns: repeat(24, 1fr); gap: 2px; align-items: end; height: 140px; margin-top: .5rem; }
+        .hour-chart { display: grid; grid-template-columns: repeat(24, 1fr); gap: 2px; align-items: end; height: 220px; min-width: 720px; margin-top: .5rem; }
         .hour-bar { display: flex; flex-direction: column; justify-content: end; align-items: center; height: 100%; font-size: .6rem; color: #c3c6d1; }
         .hour-bar > span { display: block; width: 100%; background: #6aa9ff; min-height: 1px; }
 
@@ -247,7 +261,7 @@
     
     @endif
     
-    <!-- Two-column content: Daily stats and Schedule run -->
+    <!-- Daily stats and Schedule run -->
     <div class="content-row">
         @if ($page === 'stats')
         <!-- Daily stats panel -->
@@ -262,14 +276,18 @@
             <p id="daily-load-error" class="errors" role="alert" hidden></p>
             <div class="daily-content">
             <div class="stats-grid daily-summary">
-                <div class="stat"><div class="stat-label">Daily games</div><strong>{{ number_format($results->count()) }}</strong></div>
+                <button type="button" class="stat" data-detail-dialog="daily-scores-dialog" aria-haspopup="dialog" aria-controls="daily-scores-dialog"><span class="stat-label">Daily games</span><strong>{{ number_format($results->count()) }}</strong></button>
                 <div class="stat"><div class="stat-label">Practice games</div><strong>{{ number_format($practiceToday) }}</strong></div>
                 <div class="stat"><div class="stat-label">First 10 copied</div><strong>{{ $firstTenCopied ? '✓' : '—' }}</strong></div>
                 <div class="stat"><div class="stat-label">Scores Shared</div><strong>{{ number_format($scoresShared) }}</strong></div>
                 <div class="stat"><div class="stat-label">Speedy Runs</div><strong>{{ number_format($dailyDurations['speedy']) }}</strong></div>
                 <div class="stat"><div class="stat-label">Fastest Run</div><strong class="duration-value">{{ $dailyDurations['fastest'] === null ? '—' : number_format($dailyDurations['fastest'] / 1000, 1).' s' }}</strong></div>
                 <div class="stat"><div class="stat-label">Average Run Duration</div><strong class="duration-value">{{ $dailyDurations['average'] === null ? '—' : number_format($dailyDurations['average'] / 1000, 1).' s' }}</strong></div>
+                <button type="button" class="stat" data-detail-dialog="daily-run-dialog" aria-haspopup="dialog" aria-controls="daily-run-dialog"><span class="stat-label">Hardest Question</span><strong class="duration-value">{{ $hardestQuestion === null ? '—' : $hardestQuestion['number'].': '.number_format($hardestQuestion['percentage'], 1).'%' }}</strong></button>
             </div>
+            <dialog id="daily-scores-dialog" class="detail-dialog daily-score-dialog" aria-labelledby="daily-scores-title">
+            <button type="button" class="stat-graph-modal-close" data-close-detail-dialog aria-label="Close">×</button>
+            <h2 id="daily-scores-title">Daily games — {{ $date }}</h2>
             <div class="daily-legend">
                 <div><span class="legend"><span class="regular"></span> Regular</span></div>
                 <div><span class="legend"><span class="hard"></span> Hard</span></div>
@@ -303,9 +321,11 @@
                     </div>
                 @endforeach
             </div>
-            
-            <!-- Daily run section -->
-            <h3 style="margin-top: 2rem; margin-bottom: 1rem;">Daily Run</h3>
+            </dialog>
+
+            <dialog id="daily-run-dialog" class="detail-dialog" aria-labelledby="daily-run-title">
+            <button type="button" class="stat-graph-modal-close" data-close-detail-dialog aria-label="Close">×</button>
+            <h2 id="daily-run-title">Daily Run — {{ $date }}</h2>
             @if (count($cards) === 0)
                 <p>The daily challenge has not been started yet.</p>
             @else
@@ -336,6 +356,7 @@
                     @endforeach
                 </div>
             @endif
+            </dialog>
             </div>
         </div>
         
@@ -1147,6 +1168,58 @@
     history.replaceState({ ...history.state, adminPartial: true }, '', location.href);
 
     @if ($page === 'stats')
+    document.querySelector('.admin-content').addEventListener('click', event => {
+        const trigger = event.target.closest('[data-detail-dialog]');
+        if (trigger) {
+            document.getElementById(trigger.dataset.detailDialog).showModal();
+            return;
+        }
+        const dialog = event.target.closest('.detail-dialog');
+        if (!dialog) return;
+        if (event.target.closest('[data-close-detail-dialog]')) {
+            dialog.close();
+        } else if (event.target === dialog) {
+            const rect = dialog.getBoundingClientRect();
+            if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) dialog.close();
+        }
+    });
+
+    const localHourChart = document.getElementById('local-hour-chart');
+    const resetTime = new Date(`${localHourChart.dataset.endDate}T06:00:00Z`);
+    const resetMinute = resetTime.getHours() * 60 + resetTime.getMinutes();
+    const localHours = Array(24).fill(0);
+    for (const [minute, count] of Object.entries(JSON.parse(localHourChart.dataset.minutes))) {
+        const time = new Date(Number(minute) * 60000);
+        const localMinute = time.getHours() * 60 + time.getMinutes();
+        const index = Math.floor(((localMinute - resetMinute + 1440) % 1440) / 60);
+        localHours[index] += count;
+    }
+    const formatLocalHour = index => {
+        const minute = (resetMinute + index * 60) % 1440;
+        return `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
+    };
+    const maxLocalHour = Math.max(...localHours);
+    const hourDescriptions = [];
+    localHours.forEach((count, index) => {
+        const label = formatLocalHour(index);
+        const description = `${label}–${formatLocalHour(index + 1)}: ${count} plays`;
+        hourDescriptions.push(description);
+        const bar = document.createElement('div');
+        bar.className = 'hour-bar';
+        bar.title = description;
+        const fill = document.createElement('span');
+        fill.style.height = `${maxLocalHour ? count / maxLocalHour * 100 : 0}%`;
+        const text = document.createElement('small');
+        text.textContent = label;
+        bar.append(fill, text);
+        localHourChart.append(bar);
+    });
+    localHourChart.setAttribute('aria-label', `Plays by local time: ${hourDescriptions.join('; ')}`);
+    if (maxLocalHour > 0) {
+        const peak = localHours.indexOf(maxLocalHour);
+        document.getElementById('most-common-playtime').textContent = `${formatLocalHour(peak)}–${formatLocalHour(peak + 1)}`;
+    }
+
     async function loadDaily(url, addHistory) {
         dailyRequest?.abort();
         const request = new AbortController();

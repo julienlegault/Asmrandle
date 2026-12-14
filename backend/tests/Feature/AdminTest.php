@@ -95,6 +95,7 @@ class AdminTest extends TestCase
         foreach ([[false, true], [false, false], [true, true]] as [$hard, $first]) {
             $answers = array_fill(0, 10, true);
             $answers[0] = $first;
+            $answers[3] = $answers[4] = ! $hard && $first;
             DB::table('game_results')->insert([
                 'submission_id' => (string) Str::uuid(), 'date' => '2026-03-15', 'hard_mode' => $hard,
                 'score' => count(array_filter($answers)), 'first_ten' => false,
@@ -110,7 +111,9 @@ class AdminTest extends TestCase
         $session = ['admin' => ['id' => $id, 'password_hash' => $hash]];
         $this->withSession($session)->get('/admin')->assertOk()
             ->assertViewHas('totalGames', 7 + 17966)->assertViewHas('practiceToday', 2)
-            ->assertViewHas('counts', [[0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]])
+            ->assertViewHas('counts', [[0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1], [0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0]])
+            ->assertViewHas('hardestQuestion', ['number' => 4, 'correct' => 1, 'percentage' => 1 / 3 * 100])
+            ->assertSee('4: 33.3%')
             ->assertSee('Regular correct: 50.0%')->assertSee('Hard correct: 100.0%')
             ->assertSee('Combined correct: 66.7%')->assertSee('0.2500%')
             ->assertDontSee('class="bar combined"')
@@ -118,7 +121,8 @@ class AdminTest extends TestCase
             ->assertSee('https://example.test/0.jpg');
         Carbon::setTestNow('2026-03-16 06:00:00 UTC');
         $this->withSession($session)->get('/admin')->assertOk()
-            ->assertViewHas('practiceToday', 1)->assertSee('The daily challenge has not been started yet.');
+            ->assertViewHas('practiceToday', 1)->assertViewHas('hardestQuestion', null)
+            ->assertSee('The daily challenge has not been started yet.');
     }
 
     public function test_login_attempts_are_rate_limited(): void
@@ -533,7 +537,87 @@ class AdminTest extends TestCase
         $this->assertSame(2, $insights['suspicious']['repeatSubmissions']);
         $this->assertSame(3, $insights['suspicious']['total']);
         $this->assertSame(1, $insights['speed']['buckets'][0]['count']);
-        $this->assertSame(3, $insights['speed']['buckets'][1]['count']);
+        $this->assertSame(1, $insights['speed']['buckets'][1]['count']);
+        $this->assertSame(2, $insights['speed']['buckets'][3]['count']);
+    }
+
+    public function test_game_insights_keep_recent_rows_for_each_suspicious_category(): void
+    {
+        Carbon::setTestNow('2026-03-20 12:00:00 UTC');
+        $this->insertResult(['device_id' => 'fast', 'date' => '2026-03-19', 'score' => 10, 'duration_ms' => 20000]);
+        for ($i = 0; $i < 22; $i++) {
+            $this->insertResult([
+                'device_id' => 'repeat', 'date' => '2026-03-20', 'score' => $i === 0 ? 10 : 5,
+                'duration_ms' => $i === 0 ? 20000 : 50000,
+            ]);
+        }
+
+        $suspicious = app(GameInsightsService::class)->build('2026-03-20')['suspicious'];
+        $this->assertSame(23, $suspicious['total']);
+        $this->assertCount(20, $suspicious['rows']);
+        $this->assertSame(2, $suspicious['fastPerfects']);
+        $this->assertCount(2, $suspicious['fastRows']);
+        $this->assertContains('fast', array_column($suspicious['fastRows'], 'device'));
+        $this->assertSame(22, $suspicious['repeatSubmissions']);
+        $this->assertCount(20, $suspicious['repeatRows']);
+        $this->assertTrue($suspicious['fastRows'][0]['repeat']);
+    }
+
+    public function test_weekday_play_averages_use_game_days_including_days_without_plays(): void
+    {
+        foreach (array_merge(
+            array_fill(0, 5, '2026-03-18 07:00:00'),
+            ['2026-03-19 05:59:00'],
+            array_fill(0, 6, '2026-03-19 06:00:00'),
+        ) as $createdAt) {
+            DB::table('practice_plays')->insert(['created_at' => $createdAt]);
+        }
+
+        $times = app(GameInsightsService::class)->build('2026-03-20')['playTimes'];
+        $this->assertEquals(['label' => 'Wednesday', 'count' => 6, 'average' => 1.5], $times['weekdays'][2]);
+        $this->assertEquals(['label' => 'Thursday', 'count' => 6, 'average' => 1.2], $times['weekdays'][3]);
+        $this->assertSame(6, $times['minutes'][intdiv(strtotime('2026-03-19 06:00:00 UTC'), 60)]);
+    }
+
+    public function test_most_accurate_speed_uses_unrounded_average_scores(): void
+    {
+        Carbon::setTestNow('2026-03-20 12:00:00 UTC');
+        $hash = Hash::make('a-long-password');
+        $id = DB::table('admin_accounts')->insertGetId([
+            'username' => 'admin', 'password' => $hash, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        foreach ([[13, 4, 20000], [16, 5, 40000]] as [$count, $perfects, $duration]) {
+            for ($i = 0; $i < $count; $i++) {
+                $this->insertResult(['score' => $i < $perfects ? 10 : 9, 'duration_ms' => $duration]);
+            }
+        }
+
+        $this->withSession(['admin' => ['id' => $id, 'password_hash' => $hash]])
+            ->get('/admin')->assertOk()
+            ->assertSee('<span class="stat-label">Most Accurate Speed</span><strong class="duration-value">33–40 s</strong>', false);
+    }
+
+    public function test_speed_bands_include_fractional_seconds_and_all_long_runs(): void
+    {
+        Carbon::setTestNow('2026-03-20 12:00:00 UTC');
+        $durations = [
+            [0, 32999], [33000, 40999], [41000, 49999], [50000, 55999],
+            [56000, 59999], [60000, 70999], [71000, 119999], [120000, 179999],
+            [180000, 299999], [300000, 600000],
+        ];
+        foreach ($durations as $index => $band) {
+            foreach ($band as $duration) {
+                $this->insertResult(['score' => $index + 1, 'duration_ms' => $duration]);
+            }
+        }
+        $this->insertResult(['score' => 10, 'duration_ms' => null]);
+
+        $buckets = app(GameInsightsService::class)->build('2026-03-20')['speed']['buckets'];
+        $this->assertCount(count($durations), $buckets);
+        foreach ($buckets as $index => $bucket) {
+            $this->assertSame(2, $bucket['count']);
+            $this->assertEquals($index + 1, $bucket['averageScore']);
+        }
     }
 
     public function test_game_insights_count_new_returning_and_next_day_retention(): void
@@ -560,8 +644,8 @@ class AdminTest extends TestCase
         $session = ['admin' => ['id' => $id, 'password_hash' => $hash]];
 
         $this->withSession($session)->get('/admin')->assertOk()
-            ->assertSee('href="/admin/seeded-runs"', false)->assertSee('Suspicious', false);
+            ->assertSee('href="/admin/seeded-runs"', false)->assertSee('Flagged submissions', false);
         $this->withSession($session)->get('/admin/seeded-runs')->assertOk()
-            ->assertSee('href="/admin/seeded-runs"', false)->assertDontSee('Suspicious', false);
+            ->assertSee('href="/admin/seeded-runs"', false)->assertDontSee('Flagged submissions', false);
     }
 }
