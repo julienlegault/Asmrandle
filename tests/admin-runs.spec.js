@@ -52,7 +52,7 @@ function renderDashboard(query = '') {
         }
         $request = Illuminate\\Http\\Request::create('http://admin.test/admin'.($argv[1] ? '?'.$argv[1] : ''));
         $app->instance('request', $request);
-        $response = $app->make(App\\Http\\Controllers\\AdminController::class)->dashboard($request, $app->make(App\\Services\\GameService::class));
+        $response = $app->make(App\\Http\\Controllers\\AdminDashboardController::class)($request, $app->make(App\\Services\\AdminDashboardService::class));
         echo $response->getContent();
     `;
   return execFileSync('php', ['-r', php, query], {
