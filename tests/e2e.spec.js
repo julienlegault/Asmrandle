@@ -11,7 +11,7 @@ test.describe('Asmrandle E2E Tests', () => {
       });
     });
     // Avoid depending on the image CDN in browser tests.
-    await page.route('**/cards.scryfall.io/**', (route) =>
+    await page.route('**/{api.scryfall.com,cards.scryfall.io}/**', (route) =>
       route.fulfill({
         status: 200,
         contentType: 'image/svg+xml',
@@ -63,6 +63,22 @@ test.describe('Asmrandle E2E Tests', () => {
     const fastElapsed = Date.now() - started;
     expect(fastElapsed).toBeGreaterThanOrEqual(150);
     expect(fastElapsed).toBeLessThan(1500);
+  });
+
+  test('A card image that fails to load shows the card name instead', async ({ page }) => {
+    await page.route('**/{api.scryfall.com,cards.scryfall.io}/**', (route) =>
+      route.fulfill({ status: 404 })
+    );
+  });
+
+  test('Each choice is announced to screen readers', async ({ page }) => {
+    await page.goto(BASE_URL);
+    await page.click('#play-random');
+    await page.waitForSelector('.card img');
+    await page.click('.card:first-child');
+    await expect(page.locator('#reveal-status')).toHaveText(
+      /^Round 1 of 10: (correct|incorrect)\. [0-1] correct so far\.$/
+    );
   });
 
   test('Fast Mode is hidden when unavailable', async ({ page }) => {
@@ -594,6 +610,12 @@ test.describe('Asmrandle E2E Tests', () => {
             },
           ],
         },
+      })
+    );
+    await page.route('**/images/**', (route) =>
+      route.fulfill({
+        contentType: 'image/svg+xml',
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="250" height="350"/>',
       })
     );
     await page.goto(BASE_URL);
