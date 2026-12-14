@@ -54,15 +54,15 @@ class SeededRunTest extends TestCase
     {
         $data = $this->runData();
         $this->post('/admin/seeded-runs', $data)->assertRedirect('/admin/login');
-        $this->withSession($this->admin)->post('/admin/seeded-runs', $data)->assertRedirect('/admin')->assertSessionHasNoErrors();
-        $this->withSession($this->admin)->get('/admin?edit=2026-03-16')->assertOk()
+        $this->withSession($this->admin)->post('/admin/seeded-runs', $data)->assertRedirect('/admin/seeded-runs')->assertSessionHasNoErrors();
+        $this->withSession($this->admin)->get('/admin/seeded-runs?edit=2026-03-16')->assertOk()
             ->assertSee('Edit seeded run')->assertSee('card-0')->assertSee('card-1')
             ->assertSee('<option value="pride" selected>Pride</option>', false)
             ->assertSee('Site logo');
 
         $data['cards'][0] = 'card-20';
         $this->withSession($this->admin)->put('/admin/seeded-runs/2026-03-16', $data)->assertSessionHasNoErrors();
-        $this->withSession($this->admin)->get('/admin?copy=2026-03-16')->assertOk()
+        $this->withSession($this->admin)->get('/admin/seeded-runs?copy=2026-03-16')->assertOk()
             ->assertSee('value="card-20"', false)->assertSee('value="🟧🟨🟩🟦🟪🟪🟦🟩🟨🟧"', false)
             ->assertSee('<option value="pride" selected>Pride</option>', false);
         $data['date'] = '2026-03-17';
@@ -88,7 +88,7 @@ class SeededRunTest extends TestCase
         $data['date'] = '2026-03-16';
         $this->withSession($this->admin)->put('/admin/seeded-runs/2026-03-16', $data)->assertSessionHasErrors('date');
         $this->withSession($this->admin)->delete('/admin/seeded-runs/2026-03-16')->assertSessionHasErrors('date');
-        $this->withSession($this->admin)->get('/admin?edit=2026-03-16')->assertStatus(409);
+        $this->withSession($this->admin)->get('/admin/seeded-runs?edit=2026-03-16')->assertStatus(409);
         $this->assertDatabaseHas('daily_challenges', ['date' => '2026-03-16', 'seeded' => true]);
         Carbon::setTestNow('2026-03-17 06:00:00 UTC');
         $this->getJson('/api/config')->assertOk()->assertJsonPath('logo', 'standard');
@@ -106,7 +106,7 @@ class SeededRunTest extends TestCase
             ]);
         }
 
-        $this->withSession($this->admin)->get('/admin?date=2026-03-10')->assertOk()
+        $this->withSession($this->admin)->get('/admin/seeded-runs?date=2026-03-10')->assertOk()
             ->assertViewHas('seededRuns', fn ($runs) => $runs->total() === 13 && $runs->count() === 10
                 && $runs->first()->date === '2026-03-22' && $runs->last()->date === '2026-03-13')
             ->assertSee('class="manage-runs-row is-locked" data-date="2026-03-13"', false)
@@ -115,23 +115,23 @@ class SeededRunTest extends TestCase
             ->assertSee('Page 1 of 2')
             ->assertSee('date=2026-03-10&amp;runs_page=2#manage-runs', false);
 
-        $this->withSession($this->admin)->get('/admin?date=2026-03-10&runs_page=2')->assertOk()
+        $this->withSession($this->admin)->get('/admin/seeded-runs?date=2026-03-10&runs_page=2')->assertOk()
             ->assertViewHas('seededRuns', fn ($runs) => $runs->count() === 3
                 && $runs->first()->date === '2026-03-12' && $runs->last()->date === '2026-03-10')
             ->assertSee('Page 2 of 2');
 
-        $this->withSession($this->admin)->get('/admin?date=2026-03-10&runs_order=asc')->assertOk()
+        $this->withSession($this->admin)->get('/admin/seeded-runs?date=2026-03-10&runs_order=asc')->assertOk()
             ->assertViewHas('seededRuns', fn ($runs) => $runs->first()->date === '2026-03-10'
                 && $runs->last()->date === '2026-03-19')
             ->assertSee('runs_order=asc&amp;runs_page=2#manage-runs', false);
-        $this->withSession($this->admin)->get('/admin?runs_order=asc&runs_page=2')->assertOk()
+        $this->withSession($this->admin)->get('/admin/seeded-runs?runs_order=asc&runs_page=2')->assertOk()
             ->assertViewHas('seededRuns', fn ($runs) => $runs->first()->date === '2026-03-20'
                 && $runs->last()->date === '2026-03-22');
 
-        $this->withSession($this->admin)->get('/admin?copy=2026-03-10')->assertOk()
+        $this->withSession($this->admin)->get('/admin/seeded-runs?copy=2026-03-10')->assertOk()
             ->assertViewHas('source', fn ($source) => $source->date === '2026-03-10');
-        $this->withSession($this->admin)->get('/admin?date=2026-03-10&edit=2026-03-12')->assertStatus(409);
-        $this->withSession($this->admin)->get('/admin?runs_order=asc&edit=2026-03-22')->assertOk()
+        $this->withSession($this->admin)->get('/admin/seeded-runs?date=2026-03-10&edit=2026-03-12')->assertStatus(409);
+        $this->withSession($this->admin)->get('/admin/seeded-runs?runs_order=asc&edit=2026-03-22')->assertOk()
             ->assertViewHas('source', fn ($source) => $source->date === '2026-03-22');
     }
 
@@ -206,7 +206,7 @@ class SeededRunTest extends TestCase
         $this->withSession($this->admin)->post('/admin/seeded-runs', $data)->assertSessionHasNoErrors();
         $this->assertDatabaseHas('daily_challenges', ['date' => $data['date'], 'welcome_text' => $data['welcome_text']]);
         foreach (['edit', 'copy'] as $action) {
-            $this->withSession($this->admin)->get("/admin?$action=2026-03-16")
+            $this->withSession($this->admin)->get("/admin/seeded-runs?$action=2026-03-16")
                 ->assertOk()->assertSee('value="Welcome &lt;friends&gt;!"', false);
         }
         $this->getJson('/api/config')->assertJsonPath('welcomeText', null);

@@ -2,22 +2,41 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\GameInsightsService;
+use App\Services\GameService;
 use App\Services\StatisticsService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class AdminStatisticsController extends Controller
 {
-    public function history(Request $request, StatisticsService $statistics): JsonResponse
+    private const DEVICE_METRICS = [
+        'activeDevices' => 'active',
+        'newDevices' => 'new',
+        'returningDevices' => 'returning',
+    ];
+
+    public function history(Request $request, StatisticsService $statistics, GameInsightsService $insights, GameService $games): JsonResponse
     {
         $metric = $request->query('metric');
         $days = (int) $request->query('days', 30);
 
         $validMetrics = ['games', 'shares', 'speedy', 'fastest', 'avgDuration', 'perfects', 'dailyPlays', 'avgScore'];
-        if (! in_array($metric, $validMetrics, true) || $days < 1 || $days > 365) {
+        $isDeviceMetric = array_key_exists($metric, self::DEVICE_METRICS);
+        if ((! $isDeviceMetric && ! in_array($metric, $validMetrics, true)) || $days < 1 || $days > 365) {
             return response()->json(['error' => 'Invalid parameters'], 400);
         }
 
-        return response()->json(['data' => $statistics->history($metric, $days)]);
+        if (! $isDeviceMetric) {
+            return response()->json(['data' => $statistics->history($metric, $days)]);
+        }
+
+        $field = self::DEVICE_METRICS[$metric];
+        $data = array_map(
+            fn (array $day) => ['date' => $day['date'], 'value' => $day[$field]],
+            $insights->deviceHistory($games->gameDate(), $days),
+        );
+
+        return response()->json(['data' => $data]);
     }
 }

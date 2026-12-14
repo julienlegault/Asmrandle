@@ -2,7 +2,7 @@ const { test, expect } = require('@playwright/test');
 const { execFileSync } = require('node:child_process');
 const path = require('node:path');
 
-function renderDashboard(query = '') {
+function renderDashboard(query = '', page = 'seeded') {
   const php = `
         require 'vendor/autoload.php';
         $app = require 'bootstrap/app.php';
@@ -50,12 +50,13 @@ function renderDashboard(query = '') {
                 'created_at' => now(), 'updated_at' => now(),
             ]);
         }
-        $request = Illuminate\\Http\\Request::create('http://admin.test/admin'.($argv[1] ? '?'.$argv[1] : ''));
+        $page = $argv[2] ?? 'seeded';
+        $request = Illuminate\\Http\\Request::create('http://admin.test/admin'.($page === 'stats' ? '' : '/seeded-runs').($argv[1] ? '?'.$argv[1] : ''));
         $app->instance('request', $request);
-        $response = $app->make(App\\Http\\Controllers\\AdminDashboardController::class)($request, $app->make(App\\Services\\AdminDashboardService::class));
+        $response = $app->make(App\\Http\\Controllers\\AdminDashboardController::class)($request, $app->make(App\\Services\\AdminDashboardService::class), $page);
         echo $response->getContent();
     `;
-  return execFileSync('php', ['-r', php, query], {
+  return execFileSync('php', ['-r', php, query, page], {
     cwd: path.join(__dirname, '../backend'),
     env: {
       ...process.env,
@@ -74,11 +75,11 @@ function renderDashboard(query = '') {
 test('card suggestions support keyboard and pointer selection without covering controls', async ({
   page,
 }) => {
-  const html = renderDashboard();
-  await page.route('http://admin.test/admin', (route) =>
+  const html = renderDashboard('', 'seeded');
+  await page.route('http://admin.test/admin/seeded-runs', (route) =>
     route.fulfill({ contentType: 'text/html', body: html })
   );
-  await page.goto('http://admin.test/admin');
+  await page.goto('http://admin.test/admin/seeded-runs');
   const editor = page.locator('#seeded-editor');
   const input = editor.getByRole('combobox', { name: 'Add a card' });
   const list = editor.getByRole('listbox', { name: 'Card suggestions' });
@@ -194,11 +195,11 @@ test.describe('touch card suggestions', () => {
 
   test('selects a suggestion by touch', async ({ page }) => {
     const html = renderDashboard();
-    await page.route('http://admin.test/admin', (route) =>
+    await page.route('http://admin.test/admin/seeded-runs', (route) =>
       route.fulfill({ contentType: 'text/html', body: html })
     );
     await page.setViewportSize({ width: 320, height: 800 });
-    await page.goto('http://admin.test/admin');
+    await page.goto('http://admin.test/admin/seeded-runs');
     const input = page.getByRole('combobox', { name: 'Add a card' });
     await input.fill('sort card');
     const list = page.getByRole('listbox', { name: 'Card suggestions' });
@@ -217,10 +218,10 @@ test.describe('touch card suggestions', () => {
 
 test('bulk input adds valid cards and retains only errors for correction', async ({ page }) => {
   const html = renderDashboard();
-  await page.route('http://admin.test/admin', (route) =>
+  await page.route('http://admin.test/admin/seeded-runs', (route) =>
     route.fulfill({ contentType: 'text/html', body: html })
   );
-  await page.goto('http://admin.test/admin');
+  await page.goto('http://admin.test/admin/seeded-runs');
   const editor = page.locator('#seeded-editor');
   const slots = editor.locator('.seeded-slot');
   const values = () =>
@@ -290,7 +291,7 @@ test('bulk input adds valid cards and retains only errors for correction', async
 
 test('bulk input resolves specific printings and retains failed lines', async ({ page }) => {
   const html = renderDashboard();
-  await page.route('http://admin.test/admin', (route) =>
+  await page.route('http://admin.test/admin/seeded-runs', (route) =>
     route.fulfill({ contentType: 'text/html', body: html })
   );
   await page.route('http://admin.test/admin/cards/*/printings/*/*', (route) => {
@@ -307,7 +308,7 @@ test('bulk input resolves specific printings and retains failed lines', async ({
     }
     return route.fulfill({ status: route.request().url().includes('/sort-2/') ? 404 : 503 });
   });
-  await page.goto('http://admin.test/admin');
+  await page.goto('http://admin.test/admin/seeded-runs');
   await page.getByRole('button', { name: 'Bulk Input' }).click();
   const dialog = page.getByRole('dialog', { name: 'Bulk Input' });
   const input = dialog.getByLabel('Card names, one per line');
@@ -339,7 +340,7 @@ test('bulk input resolves specific printings and retains failed lines', async ({
 
 test('organizes selected cards and keeps their printings', async ({ page }) => {
   const html = renderDashboard();
-  await page.route('http://admin.test/admin', (route) =>
+  await page.route('http://admin.test/admin/seeded-runs', (route) =>
     route.fulfill({ contentType: 'text/html', body: html })
   );
   await page.route('http://admin.test/admin/cards/sort-1/printings', (route) =>
@@ -357,7 +358,7 @@ test('organizes selected cards and keeps their printings', async ({ page }) => {
       },
     })
   );
-  await page.goto('http://admin.test/admin');
+  await page.goto('http://admin.test/admin/seeded-runs');
   const editor = page.locator('#seeded-editor');
   const slots = editor.locator('.seeded-slot');
   const values = () =>
@@ -461,7 +462,7 @@ test('organizes selected cards and keeps their printings', async ({ page }) => {
 test('changing dates updates daily results without losing editor state and supports history', async ({
   page,
 }) => {
-  const todayPage = renderDashboard();
+  const todayPage = renderDashboard('', 'stats');
   const today = todayPage.match(/id="date-selector" value="([^"]+)"/)[1];
   const earlier = (offset) => {
     const date = new Date(`${today}T00:00:00Z`);
@@ -471,8 +472,8 @@ test('changing dates updates daily results without losing editor state and suppo
   const yesterday = earlier(1);
   const older = earlier(2);
   const pages = {
-    [yesterday]: renderDashboard(`date=${yesterday}`),
-    [older]: renderDashboard(`date=${older}`),
+    [yesterday]: renderDashboard(`date=${yesterday}`, 'stats'),
+    [older]: renderDashboard(`date=${older}`, 'stats'),
   };
   let fail = false;
   let hold = false;
@@ -495,7 +496,6 @@ test('changing dates updates daily results without losing editor state and suppo
   await page.goto('http://admin.test/admin');
   await page.setViewportSize({ width: 1200, height: 800 });
   const daily = page.locator('.daily-stats');
-  const editor = page.locator('#seeded-editor');
   const cards = daily.locator('.daily-summary .stat');
   const labels = [
     'Daily games',
@@ -534,12 +534,6 @@ test('changing dates updates daily results without losing editor state and suppo
   await expect(daily.locator('.chart > .bar-group > .bars > .bar.regular')).toHaveCount(11);
   await expect(daily.locator('.chart > .bar-group > .bars > .bar.hard')).toHaveCount(11);
   await expect(daily.locator('.daily-content .pairs .pair')).toHaveCount(10);
-  await expect(page.locator('.content-row > .daily-stats + #seeded-editor')).toBeVisible();
-  const dailyBox = await daily.boundingBox();
-  const editorBox = await editor.boundingBox();
-  expect(editorBox.x).toBeGreaterThan(dailyBox.x);
-  expect(Math.abs(editorBox.y - dailyBox.y)).toBeLessThan(1);
-  await page.locator('#seeded-card-input').fill('unfinished selection');
   await page.evaluate(() => {
     window.dashboardMarker = true;
   });
@@ -553,8 +547,6 @@ test('changing dates updates daily results without losing editor state and suppo
       .locator('strong')
   ).toHaveText('53.5 s');
   await expect(page.locator('#current-date')).toHaveText(yesterday);
-  await expect(page.locator('#seeded-card-input')).toHaveValue('unfinished selection');
-  await expect(editor).toBeVisible();
   await expect(daily.locator('.chart > .bar-group')).toHaveCount(11);
   await expect(daily.locator('.daily-content .pairs .pair')).toHaveCount(10);
   expect(await page.evaluate(() => window.dashboardMarker)).toBe(true);
@@ -575,7 +567,6 @@ test('changing dates updates daily results without losing editor state and suppo
     'Could not load daily results. Please try again.'
   );
   await expect(page.locator('#date-selector')).toHaveValue(older);
-  await expect(page.locator('#seeded-card-input')).toHaveValue('unfinished selection');
 
   await page.goBack();
   await expect(page.locator('#date-selector')).toHaveValue(yesterday);
@@ -671,7 +662,7 @@ test('pagination updates only seeded runs and supports browser history', async (
   const pending = new Promise((resolve) => {
     releaseNext = resolve;
   });
-  await page.route('http://admin.test/admin**', async (route) => {
+  await page.route('http://admin.test/admin/seeded-runs**', async (route) => {
     const url = new URL(route.request().url());
     if (holdNext) {
       holdNext = false;
@@ -692,7 +683,7 @@ test('pagination updates only seeded runs and supports browser history', async (
       });
     }
   });
-  await page.goto('http://admin.test/admin');
+  await page.goto('http://admin.test/admin/seeded-runs');
   await page.locator('#seeded-card-input').fill('unfinished selection');
   await page.evaluate(() => {
     window.dashboardMarker = true;

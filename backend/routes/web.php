@@ -13,7 +13,8 @@ Route::get('/', fn () => response()->file(base_path('../frontend/index.html')));
 Route::get('/admin/login', [AdminController::class, 'loginForm'])->name('admin.login');
 Route::post('/admin/login', [AdminController::class, 'login'])->middleware('throttle:20,1');
 Route::middleware(AuthenticateAdmin::class)->group(function () {
-    Route::get('/admin', AdminDashboardController::class)->name('admin.dashboard');
+    Route::get('/admin', AdminDashboardController::class)->defaults('page', 'stats')->name('admin.dashboard');
+    Route::get('/admin/seeded-runs', AdminDashboardController::class)->defaults('page', 'seeded')->name('admin.seeded-runs');
     Route::post('/admin/logout', [AdminController::class, 'logout'])->name('admin.logout');
     Route::get('/admin/cards/{slug}/printings', [AdminCardPrintingController::class, 'index'])->name('admin.cards.printings');
     Route::get('/admin/cards/{slug}/printings/{set}/{number}', [AdminCardPrintingController::class, 'show'])

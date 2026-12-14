@@ -151,6 +151,32 @@
         .schedule-run-top label { flex: 1 1 10rem; }
         .schedule-run-top input, .schedule-run-top select { width: 100%; }
 
+        /* Side menu */
+        .admin-layout { display: flex; gap: 1.5rem; align-items: flex-start; }
+        .admin-nav { width: 11rem; flex: none; display: flex; flex-direction: column; gap: .4rem; position: sticky; top: 1rem; }
+        .admin-nav a { padding: .5rem .75rem; border-radius: .4rem; color: #c3c6d1; text-decoration: none; background: #242735; }
+        .admin-nav a.active { color: #f4f4f6; background: #343a4f; font-weight: 600; }
+        .admin-menu-toggle { display: none; margin-bottom: 1rem; }
+        .admin-content { flex: 1; min-width: 0; }
+        @media (max-width: 700px) {
+            .admin-layout { flex-direction: column; }
+            .admin-menu-toggle { display: inline-block; }
+            .admin-nav { display: none; width: 100%; position: static; }
+            .admin-nav.open { display: flex; }
+        }
+
+        /* Stats insights */
+        .insight-section { margin-top: 2rem; }
+        .insight-section h3 { margin-bottom: .5rem; }
+        .insight-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+        .insight-table th, .insight-table td { padding: .35rem .5rem; text-align: left; border-bottom: 1px solid #343a4f; }
+        .insight-table code { font-size: .8rem; word-break: break-all; }
+        .meter { display: block; height: .6rem; min-width: 6rem; background: #343a4f; border-radius: .3rem; overflow: hidden; }
+        .meter > span { display: block; height: 100%; background: #6aa9ff; }
+        .hour-chart { display: grid; grid-template-columns: repeat(24, 1fr); gap: 2px; align-items: end; height: 140px; margin-top: .5rem; }
+        .hour-bar { display: flex; flex-direction: column; justify-content: end; align-items: center; height: 100%; font-size: .6rem; color: #c3c6d1; }
+        .hour-bar > span { display: block; width: 100%; background: #6aa9ff; min-height: 1px; }
+
     </style>
 </head>
 <body>
@@ -160,6 +186,14 @@
  <span id="historical-label" style="color: #efad72;">(historical)</span>@else <span id="historical-label" style="color: #efad72;" hidden>(historical)</span>@endif <span id="countdown-timer"></span></p></div>
         <form method="post" action="{{ route('admin.logout', absolute: false) }}">@csrf<button type="submit">Log out</button></form>
     </header>
+    
+    <div class="admin-layout">
+    <button type="button" class="admin-menu-toggle" aria-expanded="false" aria-controls="admin-nav">Menu</button>
+    <nav class="admin-nav" id="admin-nav">
+        <a href="{{ route('admin.dashboard', absolute: false) }}" class="{{ $page === 'stats' ? 'active' : '' }}">Stats</a>
+        <a href="{{ route('admin.seeded-runs', absolute: false) }}" class="{{ $page === 'seeded' ? 'active' : '' }}">Seeded runs</a>
+    </nav>
+    <div class="admin-content">
     
     @if (session('status'))
         <p role="status">{{ session('status') }}</p>
@@ -171,6 +205,7 @@
         </div>
     @endif
     
+    @if ($page === 'stats')
     <!-- All-time stats panel -->
     <div class="panel all-time-stats">
         <h2>All-time Stats</h2>
@@ -210,8 +245,11 @@
         </div>
     </div>
     
+    @endif
+    
     <!-- Two-column content: Daily stats and Schedule run -->
     <div class="content-row">
+        @if ($page === 'stats')
         <!-- Daily stats panel -->
         <div class="panel daily-stats">
             <div style="display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
@@ -301,6 +339,9 @@
             </div>
         </div>
         
+        @endif
+        
+        @if ($page === 'seeded')
         <!-- Schedule run panel -->
         <div class="panel schedule-run" id="seeded-editor">
             <h2>{{ $editing ? 'Edit seeded run' : 'Schedule a seeded run' }}</h2>
@@ -379,12 +420,19 @@
                 </dialog>
                 <div class="actions">
                     <button type="submit" id="seeded-save" disabled>{{ $editing ? 'Save changes' : 'Save seeded run' }}</button>
-                    @if ($source) <a href="{{ route('admin.dashboard', absolute: false) }}">Cancel</a> @endif
+                    @if ($source) <a href="{{ route('admin.seeded-runs', absolute: false) }}">Cancel</a> @endif
                 </div>
             </form>
         </div>
     </div>
     
+    @endif
+    
+    @if ($page === 'stats')
+        @include('admin.insights')
+    @endif
+    
+    @if ($page === 'seeded')
     <!-- Manage runs panel -->
     <div class="panel manage-runs" id="manage-runs">
         <h2>Manage seeded runs</h2>
@@ -393,7 +441,7 @@
         <div class="runs-content">
         @if ($seededRuns->total() > 0)
             @php
-                $sortRunsUrl = route('admin.dashboard', array_merge(request()->query(), ['runs_order' => $runsOrder === 'asc' ? 'desc' : 'asc', 'runs_page' => 1]), absolute: false).'#manage-runs';
+                $sortRunsUrl = route('admin.seeded-runs', array_merge(request()->query(), ['runs_order' => $runsOrder === 'asc' ? 'desc' : 'asc', 'runs_page' => 1]), absolute: false).'#manage-runs';
             @endphp
             <a class="runs-sort-mobile" href="{{ $sortRunsUrl }}">Date {{ $runsOrder === 'asc' ? '↑' : '↓' }} (change sort)</a>
             <table class="manage-runs-table">
@@ -470,9 +518,9 @@
                             <td>
                                 <div class="run-actions">
                                     @if ($editable)
-                                        <a href="{{ route('admin.dashboard', ['edit' => $run->date], absolute: false) }}#seeded-editor" title="Edit">⚙️</a>
+                                        <a href="{{ route('admin.seeded-runs', ['edit' => $run->date], absolute: false) }}#seeded-editor" title="Edit">⚙️</a>
                                     @endif
-                                    <a href="{{ route('admin.dashboard', ['copy' => $run->date], absolute: false) }}#seeded-editor" title="Copy">📋</a>
+                                    <a href="{{ route('admin.seeded-runs', ['copy' => $run->date], absolute: false) }}#seeded-editor" title="Copy">📋</a>
                                     @if ($editable)
                                         <form method="post" action="{{ route('admin.seeded-runs.delete', $run->date, absolute: false) }}" style="display: inline;" onsubmit="return confirm('Delete this seeded run?')">
                                             @csrf @method('DELETE')
@@ -508,6 +556,8 @@
         </div>
     </div>
 
+    @endif
+    
     <!-- Stat graph modal -->
     <div id="stat-graph-modal" class="stat-graph-modal">
         <div class="stat-graph-modal-content">
@@ -520,8 +570,17 @@
             <p id="stat-graph-loading" style="text-align: center; color: #c3c6d1;">Loading...</p>
         </div>
     </div>
+    </div>
 </main>
 <script>
+    const adminMenuToggle = document.querySelector('.admin-menu-toggle');
+    const adminNav = document.getElementById('admin-nav');
+    adminMenuToggle.addEventListener('click', () => {
+        const open = adminNav.classList.toggle('open');
+        adminMenuToggle.setAttribute('aria-expanded', String(open));
+    });
+
+    @if ($page === 'seeded')
     const seededSlots = [...document.querySelectorAll('.seeded-slot')];
     const seededInput = document.getElementById('seeded-card-input');
     const seededMessage = document.getElementById('seeded-message');
@@ -1022,6 +1081,8 @@
     renderSeededCards();
     document.getElementById('seeded-save').disabled = false;
 
+    @endif
+
     function bindCardPreviews() {
         document.querySelectorAll('.daily-content .card').forEach(card => {
             let timer;
@@ -1070,18 +1131,22 @@
     updateCountdown();
     setInterval(updateCountdown, 1000);
 
+    @if ($page === 'seeded')
     const manageRuns = document.getElementById('manage-runs');
     const runsLoadError = document.getElementById('runs-load-error');
     const runsLoading = document.getElementById('runs-loading');
+    let displayedRunsUrl = new URL(location.href);
+    let runsRequest = null;
+    @else
     const dateSelector = document.getElementById('date-selector');
     const dailyPanel = document.querySelector('.daily-stats');
     const dailyLoadError = document.getElementById('daily-load-error');
     let displayedDate = dateSelector.value;
     let dailyRequest = null;
-    let displayedRunsUrl = new URL(location.href);
-    let runsRequest = null;
-    history.replaceState({ ...history.state, seededRunsPage: true }, '', location.href);
+    @endif
+    history.replaceState({ ...history.state, adminPartial: true }, '', location.href);
 
+    @if ($page === 'stats')
     async function loadDaily(url, addHistory) {
         dailyRequest?.abort();
         const request = new AbortController();
@@ -1109,7 +1174,7 @@
                 const currentUrl = new URL(location.href);
                 if (displayedDate === '{{ $gameDate }}') currentUrl.searchParams.delete('date');
                 else currentUrl.searchParams.set('date', displayedDate);
-                history.pushState({ ...history.state, seededRunsPage: true }, '', currentUrl);
+                history.pushState({ ...history.state, adminPartial: true }, '', currentUrl);
             }
         } catch (error) {
             if (error.name === 'AbortError') return;
@@ -1135,7 +1200,9 @@
         else url.searchParams.set('date', dateSelector.value);
         loadDaily(url, true);
     });
+    @endif
 
+    @if ($page === 'seeded')
     async function loadRuns(url, addHistory) {
         runsRequest?.abort();
         const request = new AbortController();
@@ -1156,7 +1223,7 @@
                 const currentDate = new URL(location.href).searchParams.get('date');
                 if (currentDate) displayedRunsUrl.searchParams.set('date', currentDate);
                 else displayedRunsUrl.searchParams.delete('date');
-                history.pushState({ ...history.state, seededRunsPage: true }, '', displayedRunsUrl);
+                history.pushState({ ...history.state, adminPartial: true }, '', displayedRunsUrl);
                 manageRuns.querySelector('.runs-pagination')?.focus({ preventScroll: true });
             }
         } catch (error) {
@@ -1191,23 +1258,28 @@
         else url.searchParams.delete('date');
         loadRuns(url.href, true);
     });
+    @endif
+
     window.addEventListener('popstate', event => {
-        if (event.state?.seededRunsPage) {
-            const url = new URL(location.href);
-            if ((url.searchParams.get('date') || '{{ $gameDate }}') !== displayedDate) {
-                loadDaily(url, false);
-            } else {
-                dailyRequest?.abort();
-                dateSelector.value = displayedDate;
-            }
-            if (['runs_page', 'runs_order'].some(key => url.searchParams.get(key) !== displayedRunsUrl.searchParams.get(key))) {
-                loadRuns(url.href, false);
-            } else {
-                runsRequest?.abort();
-            }
-        } else {
+        if (!event.state?.adminPartial) {
             location.reload();
+            return;
         }
+        const url = new URL(location.href);
+        @if ($page === 'stats')
+        if ((url.searchParams.get('date') || '{{ $gameDate }}') !== displayedDate) {
+            loadDaily(url, false);
+        } else {
+            dailyRequest?.abort();
+            dateSelector.value = displayedDate;
+        }
+        @else
+        if (['runs_page', 'runs_order'].some(key => url.searchParams.get(key) !== displayedRunsUrl.searchParams.get(key))) {
+            loadRuns(url.href, false);
+        } else {
+            runsRequest?.abort();
+        }
+        @endif
     });
 
     // Stat graph functionality
@@ -1395,7 +1467,7 @@
         statGraphTooltip.classList.remove('visible');
     }
 
-    document.querySelectorAll('.all-time-stats .stat[data-metric]').forEach(card => {
+    document.querySelectorAll('.all-time-stats .stat[data-metric], .insights .stat[data-metric]').forEach(card => {
         card.addEventListener('click', () => openStatGraph(card.dataset.metric, card.dataset.label));
     });
     closeModalBtn.addEventListener('click', closeStatGraph);
