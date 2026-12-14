@@ -540,6 +540,62 @@ class AdminTest extends TestCase
         $this->assertSame(3, $insights['speed']['buckets'][1]['count']);
     }
 
+    public function test_game_insights_keep_recent_rows_for_each_suspicious_category(): void
+    {
+        Carbon::setTestNow('2026-03-20 12:00:00 UTC');
+        $this->insertResult(['device_id' => 'fast', 'date' => '2026-03-19', 'score' => 10, 'duration_ms' => 20000]);
+        for ($i = 0; $i < 22; $i++) {
+            $this->insertResult([
+                'device_id' => 'repeat', 'date' => '2026-03-20', 'score' => $i === 0 ? 10 : 5,
+                'duration_ms' => $i === 0 ? 20000 : 50000,
+            ]);
+        }
+
+        $suspicious = app(GameInsightsService::class)->build('2026-03-20')['suspicious'];
+        $this->assertSame(23, $suspicious['total']);
+        $this->assertCount(20, $suspicious['rows']);
+        $this->assertSame(2, $suspicious['fastPerfects']);
+        $this->assertCount(2, $suspicious['fastRows']);
+        $this->assertContains('fast', array_column($suspicious['fastRows'], 'device'));
+        $this->assertSame(22, $suspicious['repeatSubmissions']);
+        $this->assertCount(20, $suspicious['repeatRows']);
+        $this->assertTrue($suspicious['fastRows'][0]['repeat']);
+    }
+
+    public function test_weekday_play_averages_use_game_days_including_days_without_plays(): void
+    {
+        foreach (array_merge(
+            array_fill(0, 5, '2026-03-18 07:00:00'),
+            ['2026-03-19 05:59:00'],
+            array_fill(0, 6, '2026-03-19 06:00:00'),
+        ) as $createdAt) {
+            DB::table('practice_plays')->insert(['created_at' => $createdAt]);
+        }
+
+        $times = app(GameInsightsService::class)->build('2026-03-20')['playTimes'];
+        $this->assertEquals(['label' => 'Wednesday', 'count' => 6, 'average' => 1.5], $times['weekdays'][2]);
+        $this->assertEquals(['label' => 'Thursday', 'count' => 6, 'average' => 1.2], $times['weekdays'][3]);
+        $this->assertSame(6, $times['minutes'][intdiv(strtotime('2026-03-19 06:00:00 UTC'), 60)]);
+    }
+
+    public function test_most_accurate_speed_uses_unrounded_average_scores(): void
+    {
+        Carbon::setTestNow('2026-03-20 12:00:00 UTC');
+        $hash = Hash::make('a-long-password');
+        $id = DB::table('admin_accounts')->insertGetId([
+            'username' => 'admin', 'password' => $hash, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        foreach ([[13, 4, 20000], [16, 5, 40000]] as [$count, $perfects, $duration]) {
+            for ($i = 0; $i < $count; $i++) {
+                $this->insertResult(['score' => $i < $perfects ? 10 : 9, 'duration_ms' => $duration]);
+            }
+        }
+
+        $this->withSession(['admin' => ['id' => $id, 'password_hash' => $hash]])
+            ->get('/admin')->assertOk()
+            ->assertSee('<span class="stat-label">Most Accurate Speed</span><strong class="duration-value">30–59 s</strong>', false);
+    }
+
     public function test_game_insights_count_new_returning_and_next_day_retention(): void
     {
         Carbon::setTestNow('2026-03-20 12:00:00 UTC');
@@ -564,8 +620,8 @@ class AdminTest extends TestCase
         $session = ['admin' => ['id' => $id, 'password_hash' => $hash]];
 
         $this->withSession($session)->get('/admin')->assertOk()
-            ->assertSee('href="/admin/seeded-runs"', false)->assertSee('Suspicious', false);
+            ->assertSee('href="/admin/seeded-runs"', false)->assertSee('Flagged submissions', false);
         $this->withSession($session)->get('/admin/seeded-runs')->assertOk()
-            ->assertSee('href="/admin/seeded-runs"', false)->assertDontSee('Suspicious', false);
+            ->assertSee('href="/admin/seeded-runs"', false)->assertDontSee('Flagged submissions', false);
     }
 }

@@ -2,13 +2,14 @@ const { test, expect } = require('@playwright/test');
 const { execFileSync } = require('node:child_process');
 const path = require('node:path');
 
-function renderDashboard(query = '', page = 'seeded') {
+function renderDashboard(query = '', page = 'seeded', setup = '') {
   const php = `
         require 'vendor/autoload.php';
         $app = require 'bootstrap/app.php';
         $app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap();
         Illuminate\\Support\\Facades\\Artisan::call('migrate', ['--force' => true]);
         view()->share('errors', new Illuminate\\Support\\ViewErrorBag());
+        ${setup}
         $gameDate = Illuminate\\Support\\Carbon::now('UTC')->subHours(6)->startOfDay();
         $cards = array_fill(0, 20, [
             'name' => 'an-extraordinarily-long-card-name-without-spaces',
@@ -39,7 +40,7 @@ function renderDashboard(query = '', page = 'seeded') {
                 'created_at' => now(), 'updated_at' => now(),
             ]);
         }
-        foreach ([-1, -2] as $offset) {
+        foreach (($skipDefaultResults ?? false) ? [] : [-1, -2] as $offset) {
             Illuminate\\Support\\Facades\\DB::table('game_results')->insert([
                 'submission_id' => (string) Illuminate\\Support\\Str::uuid(),
                 'date' => $gameDate->copy()->addDays($offset)->toDateString(),
@@ -128,6 +129,150 @@ test('desktop admin pages use the screen and stats graphs retain a clickable bac
   await expect(graph).toHaveCSS('height', '350px');
   await page.mouse.click(2, 2);
   await expect(overlay).toBeHidden();
+});
+
+test('clickable stat cards have a visual cue on desktop and mobile', async ({ page }) => {
+  const html = renderDashboard('', 'stats');
+  await page.route('http://admin.test/admin', (route) =>
+    route.fulfill({ contentType: 'text/html', body: html })
+  );
+  await page.goto('http://admin.test/admin');
+  for (const width of [360, 1600]) {
+    await page.setViewportSize({ width, height: 800 });
+    const styles = await page.locator('.stat').evaluateAll((cards) =>
+      cards.map((card) => ({
+        clickable: card.hasAttribute('data-metric') || card.hasAttribute('data-detail-dialog'),
+        border: getComputedStyle(card).boxShadow,
+        cursor: getComputedStyle(card).cursor,
+      }))
+    );
+    expect(styles.some((card) => card.clickable)).toBe(true);
+    expect(styles.some((card) => !card.clickable)).toBe(true);
+    for (const card of styles) {
+      expect(card.border === 'none').toBe(!card.clickable);
+      expect(card.cursor === 'pointer').toBe(card.clickable);
+    }
+  }
+});
+
+const insightsSetup = `
+    Illuminate\\Support\\Carbon::setTestNow('2026-03-20 12:00:00 UTC');
+    foreach ([['2026-03-15 10:15:00', 6], ['2026-03-07 11:15:00', 4]] as [$time, $count]) {
+        for ($i = 0; $i < $count; $i++) {
+            Illuminate\\Support\\Facades\\DB::table('practice_plays')->insert(['created_at' => $time]);
+        }
+    }
+    foreach ([
+        ['2026-03-19', 'fast', false, 10, 20000],
+        ['2026-03-18', 'repeat', true, 10, 20000],
+        ['2026-03-18', 'repeat', false, 7, 40000],
+    ] as [$date, $device, $hard, $score, $duration]) {
+        Illuminate\\Support\\Facades\\DB::table('game_results')->insert([
+            'submission_id' => (string) Illuminate\\Support\\Str::uuid(), 'device_id' => $device,
+            'date' => $date, 'hard_mode' => $hard, 'score' => $score,
+            'answers' => json_encode(array_fill(0, 10, true)), 'duration_ms' => $duration,
+            'created_at' => $date.' 12:00:00', 'updated_at' => $date.' 12:00:00',
+        ]);
+    }
+`;
+
+for (const { zone, width, reset, peak, peakCount } of [
+  { zone: 'America/New_York', width: 360, reset: '02:00', peak: '06:00–07:00', peakCount: 10 },
+  { zone: 'Asia/Kathmandu', width: 1600, reset: '11:45', peak: '15:45–16:45', peakCount: 6 },
+]) {
+  test.describe(`insights in ${zone}`, () => {
+    test.use({ timezoneId: zone });
+
+    test('cards show local play times and open their corresponding details', async ({ page }) => {
+      const html = renderDashboard('', 'stats', insightsSetup);
+      await page.route('http://admin.test/admin', (route) =>
+        route.fulfill({ contentType: 'text/html', body: html })
+      );
+      await page.route('https://example.test/**', (route) => route.abort());
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto('http://admin.test/admin');
+      const insights = page.locator('.insights');
+      await expect(insights.locator('h3')).toHaveCount(0);
+      await expect(insights.locator('> p')).toHaveCount(0);
+      await expect(insights.getByRole('button', { name: /Most Common Playtime/ })).toContainText(
+        peak
+      );
+      await expect(insights.getByRole('button', { name: /Most Common Day/ })).toContainText(
+        'Sunday'
+      );
+      await expect(insights.getByRole('button', { name: /Score Gap/ })).toContainText('+1.00');
+      await expect(insights.getByRole('button', { name: /Most Accurate Speed/ })).toContainText(
+        'Under 30 s'
+      );
+
+      const open = async (card, title) => {
+        await insights.getByRole('button', { name: new RegExp(card) }).click();
+        const dialog = page.getByRole('dialog', { name: title, exact: true });
+        await expect(dialog).toBeVisible();
+        return dialog;
+      };
+      const close = async (dialog) => {
+        await dialog.getByRole('button', { name: 'Close' }).click();
+        await expect(dialog).toBeHidden();
+      };
+      let dialog = await open('7-day retention', 'Days played per device');
+      await expect(dialog.locator('tbody tr')).toHaveCount(5);
+      await close(dialog);
+      dialog = await open('Most Common Playtime', 'Play times');
+      await expect(dialog.locator('.hour-bar')).toHaveCount(24);
+      await expect(dialog.locator('.hour-bar').first()).toHaveAttribute('title', new RegExp(reset));
+      await expect(
+        dialog.locator('.hour-bar').filter({ hasText: peak.slice(0, 5) })
+      ).toHaveAttribute('title', `${peak}: ${peakCount} plays`);
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeHidden();
+      dialog = await open('Most Common Day', 'Average plays by game day');
+      await expect(dialog.locator('tr').filter({ hasText: 'Sunday' })).toContainText('1.5');
+      await expect(dialog.locator('tbody tr')).toHaveCount(7);
+      await close(dialog);
+      dialog = await open('Score Gap', 'Regular vs Hard');
+      await expect(dialog.locator('tbody tr')).toHaveCount(2);
+      await close(dialog);
+      dialog = await open('Most Accurate Speed', 'Speed vs accuracy');
+      await expect(dialog.locator('tbody tr')).toHaveCount(6);
+      await close(dialog);
+      dialog = await open('Flagged submissions', 'Flagged submissions');
+      await expect(dialog.locator('tbody tr')).toHaveCount(3);
+      await close(dialog);
+      dialog = await open('Perfect under 33 s', 'Perfect under 33 s');
+      await expect(dialog.locator('tbody tr')).toHaveCount(2);
+      for (const row of await dialog.locator('tbody tr').all())
+        await expect(row).toContainText('Perfect under 33 s');
+      await close(dialog);
+      dialog = await open('Repeat submissions on a day', 'Repeat submissions on a day');
+      await expect(dialog.locator('tbody tr')).toHaveCount(2);
+      for (const row of await dialog.locator('tbody tr').all())
+        await expect(row).toContainText('Repeat submission that day');
+      await page.mouse.click(1, 1);
+      await expect(dialog).toBeHidden();
+    });
+  });
+}
+
+test('insight cards handle an empty data window', async ({ page }) => {
+  const html = renderDashboard('', 'stats', '$skipDefaultResults = true;');
+  await page.route('http://admin.test/admin', (route) =>
+    route.fulfill({ contentType: 'text/html', body: html })
+  );
+  await page.goto('http://admin.test/admin');
+  const insights = page.locator('.insights');
+  for (const card of [
+    'Most Common Playtime',
+    'Most Common Day',
+    'Score Gap',
+    'Most Accurate Speed',
+  ]) {
+    await expect(insights.getByRole('button', { name: new RegExp(card) })).toContainText('—');
+  }
+  await insights.getByRole('button', { name: /Flagged submissions/ }).click();
+  await expect(page.getByRole('dialog', { name: 'Flagged submissions' })).toContainText(
+    'No submissions in this category.'
+  );
 });
 
 test('card suggestions support keyboard and pointer selection without covering controls', async ({

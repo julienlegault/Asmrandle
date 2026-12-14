@@ -164,6 +164,11 @@ class GameInsightsService
     {
         $hours = array_fill(0, 24, 0);
         $weekdays = array_fill(0, 7, 0);
+        $weekdayDays = array_fill(0, 7, 0);
+        $minutes = [];
+        foreach ($this->days($from, $to) as $day) {
+            $weekdayDays[Carbon::parse($day, 'UTC')->dayOfWeekIso - 1]++;
+        }
         $timestamps = $results->pluck('created_at')->all();
         $practice = DB::table('practice_plays')
             ->where('created_at', '>=', Carbon::parse($from, 'UTC')->addHours(6))
@@ -172,15 +177,19 @@ class GameInsightsService
         foreach (array_merge($timestamps, $practice) as $timestamp) {
             $time = strtotime($timestamp.' UTC');
             $hours[(int) gmdate('G', $time)]++;
-            $weekdays[(int) gmdate('N', $time) - 1]++;
+            $weekdays[(int) gmdate('N', $time - 6 * 3600) - 1]++;
+            $minute = intdiv($time, 60);
+            $minutes[$minute] = ($minutes[$minute] ?? 0) + 1;
         }
 
         return [
             'hours' => $hours,
+            'minutes' => $minutes,
             'weekdays' => array_map(
-                fn ($label, $count) => ['label' => $label, 'count' => $count],
-                ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+                fn ($label, $count, $days) => ['label' => $label, 'count' => $count, 'average' => $count / $days],
+                ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
                 $weekdays,
+                $weekdayDays,
             ),
         ];
     }
@@ -217,7 +226,7 @@ class GameInsightsService
             $buckets[] = [
                 'label' => $bucket['label'],
                 'count' => $rows->count(),
-                'averageScore' => $rows->count() > 0 ? round($rows->avg('score'), 2) : null,
+                'averageScore' => $rows->count() > 0 ? $rows->avg('score') : null,
                 'perfectRate' => $this->rate($rows->where('score', 10)->count(), $rows->count()),
             ];
             $lower = $upper ?? $lower;
@@ -256,6 +265,8 @@ class GameInsightsService
                     'score' => (int) $result->score,
                     'seconds' => $result->duration_ms === null ? null : round($result->duration_ms / 1000, 1),
                     'reasons' => implode(', ', $reasons),
+                    'fastPerfect' => in_array('Perfect under 33 s', $reasons, true),
+                    'repeat' => in_array('Repeat submission that day', $reasons, true),
                 ];
             }
         }
@@ -266,6 +277,8 @@ class GameInsightsService
             'fastPerfects' => $fastPerfects,
             'repeatSubmissions' => $repeatSubmissions,
             'rows' => array_slice($rows, 0, self::SUSPICIOUS_ROWS),
+            'fastRows' => array_slice(array_values(array_filter($rows, fn ($row) => $row['fastPerfect'])), 0, self::SUSPICIOUS_ROWS),
+            'repeatRows' => array_slice(array_values(array_filter($rows, fn ($row) => $row['repeat'])), 0, self::SUSPICIOUS_ROWS),
         ];
     }
 
