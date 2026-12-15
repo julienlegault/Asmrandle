@@ -21,8 +21,25 @@
         ['id' => 'repeat-submissions', 'label' => 'Repeat submissions on a day', 'total' => $suspicious['repeatSubmissions'], 'rows' => $suspicious['repeatRows']],
     ];
 @endphp
-<div class="panel insights">
-    <h2>Player &amp; Game Insights</h2>
+<div class="panel insights" data-from="{{ $insightsFrom }}" data-to="{{ $insightsTo }}">
+    <div class="range-header">
+        <h2>Player &amp; Game Insights</h2>
+        <form class="range-form" method="get" action="{{ route('admin.dashboard', absolute: false) }}">
+            <input type="hidden" name="date" value="{{ $date }}">
+            @if ($customStats)
+                <input type="hidden" name="stats_from" value="{{ $statsFrom }}">
+                <input type="hidden" name="stats_to" value="{{ $statsTo }}">
+            @endif
+            <div class="range-presets" role="group" aria-label="Player and Game Insights date range">
+                @foreach ($presetStarts as $days => $presetStart)
+                    <button type="button" data-range-days="{{ $days }}" data-range-start="{{ $presetStart }}" aria-pressed="{{ $insightsFrom === $presetStart && $insightsTo === $gameDate ? 'true' : 'false' }}">{{ $days }} days</button>
+                @endforeach
+            </div>
+            <label>Start date <input type="date" name="insights_from" value="{{ $insightsFrom }}" max="{{ $gameDate }}" required></label>
+            <label>End date <input type="date" name="insights_to" value="{{ $insightsTo }}" max="{{ $gameDate }}" required></label>
+            <span class="range-error" role="alert" hidden>Enter valid dates through the current game day, with start on or before end.</span>
+        </form>
+    </div>
     <div class="stats-grid">
         <div class="stat" data-metric="activeDevices" data-label="Average daily active devices"><div class="stat-label">Average daily active devices</div><strong>{{ number_format($players['averageDaily'], 1) }}</strong></div>
         <div class="stat"><div class="stat-label">Unique devices</div><strong>{{ number_format($players['uniqueDevices']) }}</strong></div>
@@ -42,7 +59,7 @@
     <dialog id="engagement-dialog" class="detail-dialog" aria-labelledby="engagement-title">
         <button type="button" class="stat-graph-modal-close" data-close-detail-dialog aria-label="Close">×</button>
         <h2 id="engagement-title">Days played per device</h2>
-        <p class="muted">Last {{ $insights['windowDays'] }} game days. Devices are browser IDs, not accounts.</p>
+        <p class="muted">{{ $insights['from'] }} to {{ $insights['to'] }} ({{ $insights['windowDays'] }} game days). Devices are browser IDs, not accounts.</p>
         <div class="insight-table-scroll"><table class="insight-table">
             <thead><tr><th>Days played</th><th>Devices</th><th>Share</th><th></th></tr></thead>
             <tbody>
@@ -56,14 +73,14 @@
     <dialog id="playtime-dialog" class="detail-dialog" aria-labelledby="playtime-title">
         <button type="button" class="stat-graph-modal-close" data-close-detail-dialog aria-label="Close">×</button>
         <h2 id="playtime-title">Play times</h2>
-        <p class="muted">Daily and practice plays over the last {{ $insights['windowDays'] }} game days, in your local time. The chart starts at the local time of the 06:00 UTC reset on {{ $insights['to'] }}.</p>
+        <p class="muted">Daily and practice plays from {{ $insights['from'] }} to {{ $insights['to'] }}, in your local time. The chart starts at the local time of the 06:00 UTC reset on {{ $insights['to'] }}.</p>
         <div class="hour-chart-scroll"><div id="local-hour-chart" class="hour-chart" role="img" data-minutes="{{ json_encode($insights['playTimes']['minutes'], JSON_THROW_ON_ERROR) }}" data-end-date="{{ $insights['to'] }}"></div></div>
     </dialog>
 
     <dialog id="weekday-dialog" class="detail-dialog" aria-labelledby="weekday-title">
         <button type="button" class="stat-graph-modal-close" data-close-detail-dialog aria-label="Close">×</button>
         <h2 id="weekday-title">Average plays by game day</h2>
-        <p class="muted">Daily and practice plays per weekday over the last {{ $insights['windowDays'] }} game days, starting at 06:00 UTC.</p>
+        <p class="muted">Daily and practice plays per weekday from {{ $insights['from'] }} to {{ $insights['to'] }}, starting at 06:00 UTC.</p>
         <div class="insight-table-scroll"><table class="insight-table">
             <thead><tr><th>Weekday</th><th>Average plays</th><th></th></tr></thead>
             <tbody>

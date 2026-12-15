@@ -30,6 +30,15 @@
         .stat strong { display: block; font-size: 1.8rem; margin-top: 0.5rem; }
         .stat strong.duration-value { font-size: 1.25rem; overflow-wrap: anywhere; }
         .stat-label { font-size: 0.9rem; color: #c3c6d1; }
+        .range-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: start; gap: .75rem; padding-bottom: .75rem; }
+        .range-form { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; }
+        .range-form label { display: flex; flex-direction: column; font-size: .85rem; gap: .2rem; }
+        .range-presets { display: flex; border: 1px solid #70758c; border-radius: .4rem; overflow: hidden; }
+        .range-presets button { border: 0; border-right: 1px solid #70758c; border-radius: 0; color: #f4f4f6; background: #454b5e; font-size: .85rem; white-space: nowrap; }
+        .range-presets button:last-child { border-right: 0; }
+        .range-presets button[aria-pressed="true"] { background: #1a1d26; }
+        .range-presets button:focus-visible { outline: 2px solid #a9caff; outline-offset: -2px; }
+        .range-error { width: 100%; color: #ffaaaa; }
         .daily-summary { margin: 1rem 0; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
         button.stat { border: 0; color: inherit; width: 100%; }
         button.stat .stat-label { display: block; }
@@ -42,6 +51,7 @@
         .stat-graph-modal h2 { margin-top: 0; color: #f4f4f6; }
         .stat-graph-container { position: relative; width: 100%; height: 350px; margin: 1rem 0; }
         .stat-graph-canvas { display: block; width: 100%; height: 100%; }
+        .stat-graph-canvas.scrubbable { touch-action: none; cursor: crosshair; }
         .stat-graph-tooltip { position: absolute; background: rgba(0,0,0,0.9); color: #f4f4f6; padding: 0.5rem 0.75rem; border-radius: 0.3rem; font-size: 0.85rem; pointer-events: none; white-space: nowrap; display: none; z-index: 10; }
         .stat-graph-tooltip.visible { display: block; }
         .stat-graph-modal-close { position: absolute; top: 1rem; right: 1rem; background: none; border: none; color: #f4f4f6; font-size: 1.5rem; cursor: pointer; padding: 0.25rem 0.5rem; }
@@ -221,11 +231,28 @@
     
     @if ($page === 'stats')
     <!-- All-time stats panel -->
-    <div class="panel all-time-stats">
-        <h2>All-time Stats</h2>
+    <div class="panel all-time-stats" data-from="{{ $statsFrom }}" data-to="{{ $statsTo }}">
+        <div class="range-header">
+            <h2>All-time Stats</h2>
+            <form class="range-form" method="get" action="{{ route('admin.dashboard', absolute: false) }}">
+                <input type="hidden" name="date" value="{{ $date }}">
+                @if ($customInsights)
+                    <input type="hidden" name="insights_from" value="{{ $insightsFrom }}">
+                    <input type="hidden" name="insights_to" value="{{ $insightsTo }}">
+                @endif
+                <div class="range-presets" role="group" aria-label="All-time Stats date range">
+                    @foreach ($presetStarts as $days => $presetStart)
+                        <button type="button" data-range-days="{{ $days }}" data-range-start="{{ $presetStart }}" aria-pressed="{{ $statsFrom === $presetStart && $statsTo === $gameDate ? 'true' : 'false' }}">{{ $days }} days</button>
+                    @endforeach
+                </div>
+                <label>Start date <input type="date" name="stats_from" value="{{ $statsFrom }}" max="{{ $gameDate }}" required></label>
+                <label>End date <input type="date" name="stats_to" value="{{ $statsTo }}" max="{{ $gameDate }}" required></label>
+                <span class="range-error" role="alert" hidden>Enter valid dates through the current game day, with start on or before end.</span>
+            </form>
+        </div>
         <div class="stats-grid">
-            <div class="stat" data-metric="games" data-label="Completed games, all time">
-                <div class="stat-label">Completed games, all time</div>
+            <div class="stat" data-metric="games" data-label="Completed games">
+                <div class="stat-label">Completed games</div>
                 <strong>{{ number_format($totalGames) }}</strong>
             </div>
             <div class="stat" data-metric="shares" data-label="Scores Shared">
@@ -252,8 +279,8 @@
                 <div class="stat-label">Daily plays per day</div>
                 <strong>{{ number_format($dailyPlaysPerDay, 1) }}</strong>
             </div>
-            <div class="stat" data-metric="avgScore" data-label="All-time average score">
-                <div class="stat-label">All-time average score</div>
+            <div class="stat" data-metric="avgScore" data-label="Average score">
+                <div class="stat-label">Average score</div>
                 <strong>{{ number_format($allTimeAverageScore, 2) }}</strong>
             </div>
         </div>
@@ -1168,6 +1195,33 @@
     history.replaceState({ ...history.state, adminPartial: true }, '', location.href);
 
     @if ($page === 'stats')
+    document.querySelectorAll('.range-form').forEach(form => {
+        const [from, to] = form.querySelectorAll('input[type="date"]');
+        const error = form.querySelector('.range-error');
+        const validRange = () => {
+            const valid = from.value && to.value && from.value <= to.value && from.checkValidity() && to.checkValidity();
+            error.hidden = Boolean(valid);
+            return valid;
+        };
+        const updatePresets = () => {
+            form.querySelectorAll('[data-range-days]').forEach(button => {
+                button.setAttribute('aria-pressed', String(from.value === button.dataset.rangeStart && to.value === to.max));
+            });
+        };
+        form.querySelectorAll('[data-range-days]').forEach(button => {
+            button.addEventListener('click', () => {
+                from.value = button.dataset.rangeStart;
+                to.value = to.max;
+                updatePresets();
+                if (validRange()) form.requestSubmit();
+            });
+        });
+        form.addEventListener('change', () => {
+            updatePresets();
+            if (validRange()) form.requestSubmit();
+        });
+        form.addEventListener('submit', event => { if (!validRange()) event.preventDefault(); });
+    });
     document.querySelector('.admin-content').addEventListener('click', event => {
         const trigger = event.target.closest('[data-detail-dialog]');
         if (trigger) {
@@ -1239,6 +1293,7 @@
             dailyPanel.querySelector('.daily-content').replaceWith(content);
             displayedDate = selector.value;
             dateSelector.value = displayedDate;
+            document.querySelectorAll('.range-form input[name="date"]').forEach(input => { input.value = displayedDate; });
             document.getElementById('current-date').textContent = displayedDate;
             document.getElementById('historical-label').hidden = displayedDate === '{{ $gameDate }}';
             updateCountdown();
@@ -1361,10 +1416,11 @@
     const statGraphCanvas = document.getElementById('stat-graph-canvas');
     const statGraphTooltip = document.getElementById('stat-graph-tooltip');
     const statGraphMessage = document.getElementById('stat-graph-loading');
-    const closeModalBtn = document.querySelector('.stat-graph-modal-close');
+    const closeModalBtn = statGraphModal.querySelector('.stat-graph-modal-close');
     const graphPadding = { left: 55, right: 25, top: 25, bottom: 40 };
     let graphState = null;
     let graphRequest = 0;
+    let graphPointer = null;
 
     function formatGraphValue(metric, value) {
         if (value === null || value === undefined) return 'No data';
@@ -1391,7 +1447,7 @@
         const graphWidth = canvas.width - left - right;
         const graphHeight = canvas.height - top - bottom;
         const values = data.map(d => d.value).filter(v => v !== null);
-        const maxValue = Math.max(...values, 0) || 1;
+        const maxValue = values.reduce((max, value) => Math.max(max, value), 0) || 1;
 
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         ctx.font = '12px system-ui, sans-serif';
@@ -1428,45 +1484,61 @@
         });
         ctx.stroke();
 
-        points.forEach(point => {
-            if (point.y === null) return;
-            const isSelected = point.date === selected?.date;
-            if (metric === 'shares' && point.firstTenCopied) {
-                ctx.font = `${isSelected ? 18 : 14}px system-ui, sans-serif`;
-                ctx.textAlign = 'center';
-                ctx.textBaseline = 'middle';
-                ctx.fillText('☑️', point.x, point.y);
-                ctx.textBaseline = 'alphabetic';
-            } else {
-                ctx.fillStyle = isSelected ? '#ffffff' : '#8bb9ff';
+        const selectedPoint = points.find(point => point.date === selected?.date);
+        if (data.length > 40) {
+            if (selectedPoint) {
+                ctx.strokeStyle = 'rgba(190, 190, 190, 0.55)';
+                ctx.lineWidth = 1;
                 ctx.beginPath();
-                ctx.arc(point.x, point.y, isSelected ? 7 : 4, 0, Math.PI * 2);
-                ctx.fill();
-                if (isSelected) {
-                    ctx.strokeStyle = '#8bb9ff';
-                    ctx.lineWidth = 3;
-                    ctx.stroke();
-                }
+                ctx.moveTo(selectedPoint.x, top);
+                ctx.lineTo(selectedPoint.x, top + graphHeight);
+                ctx.stroke();
             }
-        });
+        } else {
+            points.forEach(point => {
+                if (point.y === null) return;
+                const isSelected = point.date === selected?.date;
+                if (metric === 'shares' && point.firstTenCopied) {
+                    ctx.font = `${isSelected ? 18 : 14}px system-ui, sans-serif`;
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText('☑️', point.x, point.y);
+                    ctx.textBaseline = 'alphabetic';
+                } else {
+                    ctx.fillStyle = isSelected ? '#ffffff' : '#8bb9ff';
+                    ctx.beginPath();
+                    ctx.arc(point.x, point.y, isSelected ? 7 : 4, 0, Math.PI * 2);
+                    ctx.fill();
+                    if (isSelected) {
+                        ctx.strokeStyle = '#8bb9ff';
+                        ctx.lineWidth = 3;
+                        ctx.stroke();
+                    }
+                }
+            });
+        }
 
         ctx.fillStyle = '#c3c6d1';
         ctx.textAlign = 'center';
         ctx.font = '11px system-ui, sans-serif';
         const step = Math.max(1, Math.floor(data.length / 8));
+        const multipleYears = data[0].date.slice(0, 4) !== data[data.length - 1].date.slice(0, 4);
         points.forEach((point, i) => {
             if (i % step === 0 || i === data.length - 1) {
-                const [, month, day] = point.date.split('-');
-                ctx.fillText(`${Number(month)}/${Number(day)}`, point.x, canvas.height - bottom + 20);
+                const [year, month, day] = point.date.split('-');
+                const label = `${Number(month)}/${Number(day)}${multipleYears ? '/' + year.slice(-2) : ''}`;
+                ctx.fillText(label, point.x, canvas.height - bottom + 20);
             }
         });
 
         graphState.points = points;
-        const selectedPoint = points.find(point => point.date === selected?.date);
         if (selectedPoint) {
             statGraphTooltip.textContent = `${selectedPoint.date}: ${formatGraphValue(metric, selectedPoint.value)}`;
+            if (data.length > 40 && metric === 'shares' && selectedPoint.firstTenCopied) {
+                statGraphTooltip.textContent += ' (first 10 copied)';
+            }
             statGraphTooltip.style.left = Math.min(Math.max(selectedPoint.x, 70), canvas.width - 70) + 'px';
-            statGraphTooltip.style.top = Math.max(selectedPoint.y - 40, 0) + 'px';
+            statGraphTooltip.style.top = Math.max((selectedPoint.y ?? top + 40) - 40, 0) + 'px';
             statGraphTooltip.style.transform = 'translateX(-50%)';
             statGraphTooltip.classList.add('visible');
         } else {
@@ -1493,19 +1565,48 @@
     }
 
     statGraphCanvas.addEventListener('mousemove', event => {
-        statGraphCanvas.style.cursor = pointAt(event) ? 'pointer' : 'default';
+        statGraphCanvas.style.cursor = graphState?.data.length > 40 ? 'crosshair' : pointAt(event) ? 'pointer' : 'default';
     });
     statGraphCanvas.addEventListener('click', event => {
-        if (!graphState) return;
+        if (!graphState || graphState.data.length > 40) return;
         const point = pointAt(event);
         graphState.selected = point && point.date !== graphState.selected?.date ? point : null;
         drawGraph();
     });
 
-    async function openStatGraph(metric, label) {
+    function selectGraphDay(event) {
+        const rect = statGraphCanvas.getBoundingClientRect();
+        const width = statGraphCanvas.width - graphPadding.left - graphPadding.right;
+        const fraction = Math.min(1, Math.max(0, (event.clientX - rect.left - graphPadding.left) / width));
+        const point = graphState.points[Math.round(fraction * (graphState.points.length - 1))];
+        if (point.date !== graphState.selected?.date) {
+            graphState.selected = point;
+            drawGraph();
+        }
+    }
+
+    statGraphCanvas.addEventListener('pointerdown', event => {
+        if (!graphState || graphState.data.length <= 40 || !event.isPrimary || event.button !== 0) return;
+        event.preventDefault();
+        graphPointer = event.pointerId;
+        statGraphCanvas.setPointerCapture(event.pointerId);
+        selectGraphDay(event);
+    });
+    statGraphCanvas.addEventListener('pointermove', event => {
+        if (graphState && graphPointer === event.pointerId) selectGraphDay(event);
+    });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+        statGraphCanvas.addEventListener(type, event => {
+            if (graphPointer === event.pointerId) graphPointer = null;
+        });
+    }
+
+    async function openStatGraph(metric, label, from, to) {
         const request = ++graphRequest;
         graphState = null;
-        statGraphTitle.textContent = `${label} — last 30 days`;
+        graphPointer = null;
+        statGraphCanvas.classList.remove('scrubbable');
+        statGraphTitle.textContent = `${label} — ${from} to ${to}`;
         statGraphMessage.textContent = 'Loading...';
         statGraphMessage.hidden = false;
         statGraphTooltip.classList.remove('visible');
@@ -1513,18 +1614,20 @@
         statGraphModal.classList.add('open');
 
         try {
-            const response = await fetch(`{{ route('admin.stat-history', absolute: false) }}?metric=${encodeURIComponent(metric)}&days=30`, {
+            const params = new URLSearchParams({ metric, from, to });
+            const response = await fetch(`{{ route('admin.stat-history', absolute: false) }}?${params}`, {
                 headers: { Accept: 'application/json' },
             });
             if (!response.ok) throw new Error(`Request failed (${response.status})`);
             const { data } = await response.json();
             if (request !== graphRequest) return;
             if (data.every(d => d.value === null)) {
-                statGraphMessage.textContent = 'No data for the last 30 days.';
+                statGraphMessage.textContent = 'No data for the selected date range.';
                 return;
             }
             statGraphMessage.hidden = true;
             graphState = { data, metric, selected: null, points: [] };
+            statGraphCanvas.classList.toggle('scrubbable', data.length > 40);
             drawGraph();
         } catch (error) {
             if (request !== graphRequest) return;
@@ -1536,12 +1639,17 @@
     function closeStatGraph() {
         graphRequest++;
         graphState = null;
+        graphPointer = null;
+        statGraphCanvas.classList.remove('scrubbable');
         statGraphModal.classList.remove('open');
         statGraphTooltip.classList.remove('visible');
     }
 
     document.querySelectorAll('.all-time-stats .stat[data-metric], .insights .stat[data-metric]').forEach(card => {
-        card.addEventListener('click', () => openStatGraph(card.dataset.metric, card.dataset.label));
+        card.addEventListener('click', () => {
+            const panel = card.closest('.all-time-stats, .insights');
+            openStatGraph(card.dataset.metric, card.dataset.label, panel.dataset.from, panel.dataset.to);
+        });
     });
     closeModalBtn.addEventListener('click', closeStatGraph);
     statGraphModal.addEventListener('click', event => {

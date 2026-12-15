@@ -7,15 +7,13 @@ use Illuminate\Support\Facades\DB;
 
 class AdminDashboardService
 {
-    private const COMPLETED_GAMES_OFFSET = 17966;
-
     public function __construct(
         private GameService $games,
         private StatisticsService $statistics,
         private GameInsightsService $insights,
     ) {}
 
-    public function data(string $page, $viewDate, $runsOrder, bool $editing, bool $hasSource, $sourceDate): array
+    public function data(string $page, $viewDate, $runsOrder, bool $editing, bool $hasSource, $sourceDate, array $ranges = []): array
     {
         $gameDate = $this->games->gameDate();
 
@@ -33,29 +31,6 @@ class AdminDashboardService
         }
         $date = $viewDate ?? $gameDate;
 
-        $start = Carbon::parse($date, 'UTC')->addHours(6);
-        $end = $start->copy()->addDay();
-        $results = DB::table('game_results')->where('date', $date)->get();
-
-        $practiceToday = DB::table('practice_plays')->where('created_at', '>=', $start)
-            ->where('created_at', '<', $end)->count();
-
-        $totalGames = DB::table('game_results')->count() + DB::table('practice_plays')->count() + self::COMPLETED_GAMES_OFFSET;
-        $totalScoresShared = DB::table('game_results')->where('score_copied', true)->count();
-        $allTimeDurations = $this->statistics->getDurationStats(DB::table('game_results'), DB::table('practice_plays'));
-        $dailyDurations = $this->statistics->getDurationStats(
-            DB::table('game_results')->where('date', $date),
-            DB::table('practice_plays')->where('created_at', '>=', $start)->where('created_at', '<', $end),
-        );
-        $challenge = DB::table('daily_challenges')->where('date', $date)->first();
-        $cards = $challenge ? json_decode($challenge->cards, true, flags: JSON_THROW_ON_ERROR) : [];
-        $counts = [array_fill(0, 11, 0), array_fill(0, 11, 0)];
-        $correct = [array_fill(0, 10, 0), array_fill(0, 10, 0)];
-        $modeTotals = [0, 0];
-        $runsOrder = $runsOrder === 'asc' ? 'asc' : 'desc';
-        $seededRuns = DB::table('daily_challenges')->where('seeded', true)
-            ->orderBy('date', $runsOrder)->paginate(10, ['*'], 'runs_page')
-            ->withPath(route('admin.seeded-runs', absolute: false))->withQueryString()->fragment('manage-runs');
         $source = null;
         if ($hasSource) {
             $source = DB::table('daily_challenges')->where('seeded', true)
@@ -68,12 +43,57 @@ class AdminDashboardService
         $sourceCards = $source ? json_decode($source->cards, true, flags: JSON_THROW_ON_ERROR) : [];
         $sourceEmojis = $source && $source->perfect_score_emojis
             ? json_decode($source->perfect_score_emojis, true, flags: JSON_THROW_ON_ERROR) : '';
-        $eligibleCards = DB::table('cards')->where('legal', true)->whereNotNull('inclusion')
-            ->where('potential_decks', '>', 0)->orderBy('name')
-            ->get(['slug', 'name', 'image_url', 'inclusion', 'potential_decks']);
-        $logos = SeededRunService::LOGOS;
 
-        $allCardsMap = DB::table('cards')->get()->keyBy('slug');
+        return array_merge(
+            [
+                'page' => $page,
+                'date' => $date,
+                'gameDate' => $gameDate,
+                'source' => $source,
+                'sourceCards' => $sourceCards,
+                'sourceEmojis' => $sourceEmojis,
+                'editing' => $editing,
+                'logos' => SeededRunService::LOGOS,
+            ],
+            $page === 'stats' ? $this->statsData($date, $gameDate, $ranges) : [],
+            $page === 'seeded' ? $this->seededData($runsOrder) : [],
+        );
+    }
+
+    private function statsData(string $date, string $gameDate, array $ranges): array
+    {
+        $start = Carbon::parse($date, 'UTC')->addHours(6);
+        $end = $start->copy()->addDay();
+        $results = DB::table('game_results')->where('date', $date)->get();
+
+        $practiceToday = DB::table('practice_plays')->where('created_at', '>=', $start)
+            ->where('created_at', '<', $end)->count();
+
+        $customStats = isset($ranges['stats_from']);
+        $presetStarts = [];
+        foreach ([30, 60, 365] as $days) {
+            $presetStarts[$days] = Carbon::parse($gameDate, 'UTC')->subDays($days - 1)->toDateString();
+        }
+        $statsFrom = $ranges['stats_from'] ?? $presetStarts[30];
+        $statsTo = $ranges['stats_to'] ?? $gameDate;
+        $insightsFrom = $ranges['insights_from'] ?? $presetStarts[30];
+        $insightsTo = $ranges['insights_to'] ?? $gameDate;
+        $rangeResults = DB::table('game_results')->whereBetween('date', [$statsFrom, $statsTo]);
+        $rangePractice = DB::table('practice_plays')
+            ->where('created_at', '>=', Carbon::parse($statsFrom, 'UTC')->addHours(6))
+            ->where('created_at', '<', Carbon::parse($statsTo, 'UTC')->addDay()->addHours(6));
+        $totalGames = (clone $rangeResults)->count() + (clone $rangePractice)->count();
+        $totalScoresShared = (clone $rangeResults)->where('score_copied', true)->count();
+        $allTimeDurations = $this->statistics->getDurationStats(clone $rangeResults, clone $rangePractice);
+        $dailyDurations = $this->statistics->getDurationStats(
+            DB::table('game_results')->where('date', $date),
+            DB::table('practice_plays')->where('created_at', '>=', $start)->where('created_at', '<', $end),
+        );
+        $challenge = DB::table('daily_challenges')->where('date', $date)->first();
+        $cards = $challenge ? json_decode($challenge->cards, true, flags: JSON_THROW_ON_ERROR) : [];
+        $counts = [array_fill(0, 11, 0), array_fill(0, 11, 0)];
+        $correct = [array_fill(0, 10, 0), array_fill(0, 10, 0)];
+        $modeTotals = [0, 0];
 
         foreach ($results as $result) {
             $mode = (int) $result->hard_mode;
@@ -102,16 +122,42 @@ class AdminDashboardService
         $scoresShared = $results->where('score_copied', true)->count();
         $firstTenCopied = $results->where('first_ten', true)->where('score_copied', true)->isNotEmpty();
 
-        $perfectScoreStats = $this->statistics->getPerfectScoreStats($gameDate);
-        $dailyPlaysPerDay = $this->statistics->getDailyPlaysPerDayAverage($gameDate);
-        $allTimeAverageScore = $this->statistics->getAllTimeAverageScore();
-        $insights = $page === 'stats' ? $this->insights->build($gameDate) : null;
-
         return compact(
-            'page', 'date', 'gameDate', 'totalGames', 'practiceToday', 'results', 'cards', 'counts', 'correct', 'modeTotals', 'hardestQuestion',
-            'seededRuns', 'runsOrder', 'source', 'sourceCards', 'sourceEmojis', 'editing', 'eligibleCards', 'logos',
-            'firstTenCopied', 'scoresShared', 'totalScoresShared', 'allTimeDurations', 'dailyDurations',
-            'perfectScoreStats', 'dailyPlaysPerDay', 'allTimeAverageScore', 'allCardsMap', 'insights',
-        );
+            'results', 'practiceToday', 'totalGames', 'totalScoresShared', 'allTimeDurations', 'dailyDurations',
+            'cards', 'counts', 'correct', 'modeTotals', 'hardestQuestion', 'scoresShared', 'firstTenCopied',
+        ) + [
+            'perfectScoreStats' => $this->statistics->getPerfectScoreStats($statsTo, $statsFrom),
+            'dailyPlaysPerDay' => $this->statistics->getDailyPlaysPerDayAverage($statsTo, $statsFrom),
+            'allTimeAverageScore' => $this->statistics->getAllTimeAverageScore($statsFrom, $statsTo),
+            'insights' => $this->insights->build($insightsTo, $insightsFrom),
+            'statsFrom' => $statsFrom,
+            'statsTo' => $statsTo,
+            'insightsFrom' => $insightsFrom,
+            'insightsTo' => $insightsTo,
+            'presetStarts' => $presetStarts,
+            'customStats' => $customStats,
+            'customInsights' => isset($ranges['insights_from']),
+        ];
+    }
+
+    private function seededData($runsOrder): array
+    {
+        $runsOrder = $runsOrder === 'asc' ? 'asc' : 'desc';
+        $seededRuns = DB::table('daily_challenges')->where('seeded', true)
+            ->orderBy('date', $runsOrder)->paginate(10, ['*'], 'runs_page')
+            ->withPath(route('admin.seeded-runs', absolute: false))->withQueryString()->fragment('manage-runs');
+
+        // Only the cards shown in the current page of runs need their names and images.
+        $cardSlugs = $seededRuns->getCollection()
+            ->flatMap(fn ($run) => collect(json_decode($run->cards, true, flags: JSON_THROW_ON_ERROR))->pluck('name'))
+            ->filter()->unique()->values();
+        $allCardsMap = DB::table('cards')->whereIn('slug', $cardSlugs)
+            ->get(['slug', 'name', 'image_url'])->keyBy('slug');
+
+        $eligibleCards = DB::table('cards')->where('legal', true)->whereNotNull('inclusion')
+            ->where('potential_decks', '>', 0)->orderBy('name')
+            ->get(['slug', 'name', 'image_url', 'inclusion', 'potential_decks']);
+
+        return compact('runsOrder', 'seededRuns', 'eligibleCards', 'allCardsMap');
     }
 }

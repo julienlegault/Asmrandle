@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Services\GameInsightsService;
 use Database\Seeders\BrowserTestSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -112,6 +113,15 @@ class CodespaceSeederTest extends TestCase
 
         // Seed cards first, then seeder
         $this->seed(BrowserTestSeeder::class);
+
+        $this->assertSame(
+            DB::table('game_results')->count(),
+            DB::table('game_results')->whereNotNull('device_id')->count(),
+        );
+        $this->assertSame(
+            80.0,
+            app(GameInsightsService::class)->build('2026-11-23')['players']['returningRate'],
+        );
 
         // Get count per date
         $countsPerDay = DB::table('game_results')

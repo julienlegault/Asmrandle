@@ -37,12 +37,12 @@ class GameInsightsService
     ];
 
     /**
-     * Insights for the 30 game days ending at $gameDate. Device-based metrics skip submissions without a device ID.
+     * Device-based metrics skip submissions without a device ID.
      */
-    public function build(string $gameDate): array
+    public function build(string $gameDate, ?string $from = null): array
     {
         $to = $gameDate;
-        $from = $this->windowStart($gameDate, self::WINDOW_DAYS);
+        $from ??= $this->windowStart($gameDate, self::WINDOW_DAYS);
         $results = DB::table('game_results')->whereBetween('date', [$from, $to])
             ->get(['device_id', 'date', 'hard_mode', 'score', 'duration_ms', 'created_at']);
 
@@ -53,7 +53,7 @@ class GameInsightsService
         return [
             'from' => $from,
             'to' => $to,
-            'windowDays' => self::WINDOW_DAYS,
+            'windowDays' => count($days),
             'players' => $this->players($days, $this->dailyActivity($days, $activeByDate, $firstSeen), $activeByDate, $firstSeen, $to),
             'playTimes' => $this->playTimes($results, $from, $to),
             'modes' => $this->modes($results),
@@ -130,6 +130,8 @@ class GameInsightsService
 
         $uniqueDevices = count($deviceDays);
         $newDevices = count(array_filter($deviceDays, fn ($_, $id) => ($firstSeen[$id] ?? null) >= $days[0], ARRAY_FILTER_USE_BOTH));
+        $returningDeviceDays = array_sum(array_column($daily, 'returning'));
+        $activeDeviceDays = array_sum(array_column($daily, 'active'));
 
         $retention = [];
         foreach (['next day' => 1, 'after 7 days' => 7] as $label => $lag) {
@@ -158,7 +160,7 @@ class GameInsightsService
             'averageDaily' => round(array_sum(array_column($daily, 'active')) / count($days), 1),
             'uniqueDevices' => $uniqueDevices,
             'newDevices' => $newDevices,
-            'returningRate' => $this->rate($uniqueDevices - $newDevices, $uniqueDevices),
+            'returningRate' => $this->rate($returningDeviceDays, $activeDeviceDays),
             'retention' => $retention,
             'spread' => $spread,
         ];
@@ -190,7 +192,7 @@ class GameInsightsService
             'hours' => $hours,
             'minutes' => $minutes,
             'weekdays' => array_map(
-                fn ($label, $count, $days) => ['label' => $label, 'count' => $count, 'average' => $count / $days],
+                fn ($label, $count, $days) => ['label' => $label, 'count' => $count, 'average' => $days ? $count / $days : 0],
                 ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
                 $weekdays,
                 $weekdayDays,

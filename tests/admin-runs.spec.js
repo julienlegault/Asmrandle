@@ -111,6 +111,11 @@ test('desktop admin pages use the screen and stats graphs retain a clickable bac
   expect(dialog.width).toBeGreaterThan(1400);
   expect(graphBox.width).toBeGreaterThan(1300);
   expect(graphBox.height).toBeGreaterThan(500);
+  await overlay.locator('.stat-graph-modal-close').click();
+  await expect(overlay).toBeHidden();
+
+  await page.locator('[data-metric="games"]').click();
+  await expect(page.locator('#stat-graph-loading')).toBeHidden();
   await page.mouse.click(2, 2);
   await expect(overlay).toBeHidden();
 
@@ -175,6 +180,154 @@ const insightsSetup = `
         ]);
     }
 `;
+
+test('independent date ranges update panel data and graph requests', async ({ page }) => {
+  await page.route(/^http:\/\/admin\.test\/admin(?:\?.*)?$/, (route) => {
+    const query = new URL(route.request().url()).searchParams.toString();
+    return route.fulfill({
+      contentType: 'text/html',
+      body: renderDashboard(query, 'stats', insightsSetup),
+    });
+  });
+  await page.route('http://admin.test/admin/stat-history?*', (route) =>
+    route.fulfill({ json: { data: [{ date: '2026-03-19', value: 1 }] } })
+  );
+  await page.route('https://example.test/**', (route) => route.abort());
+  await page.goto('http://admin.test/admin?date=2026-03-18');
+
+  const stats = page.locator('.all-time-stats');
+  const insights = page.locator('.insights');
+  await expect(page.locator('.range-form button')).toHaveCount(6);
+  await stats.getByLabel('Start date').fill('2026-03-18');
+  await expect(page).toHaveURL(/stats_from=2026-03-18/);
+  await stats.getByLabel('End date').fill('2026-03-19');
+  await expect(page).toHaveURL(/stats_to=2026-03-19/);
+  await expect(stats.locator('[data-metric="games"] strong')).toHaveText('5');
+  await expect(page.locator('#date-selector')).toHaveValue('2026-03-18');
+
+  await insights.getByLabel('Start date').fill('2026-03-19');
+  await expect(page).toHaveURL(/insights_from=2026-03-19/);
+  await insights.getByLabel('End date').fill('2026-03-19');
+  await expect(page).toHaveURL(/insights_to=2026-03-19/);
+  await expect(page.locator('.range-form [aria-pressed="true"]')).toHaveCount(0);
+  await expect(
+    insights.locator('.stat').filter({ hasText: 'Unique devices' }).locator('strong')
+  ).toHaveText('1');
+  await expect(stats.getByLabel('Start date')).toHaveValue('2026-03-18');
+  await expect(page.locator('#date-selector')).toHaveValue('2026-03-18');
+
+  for (const [card, from, to] of [
+    [stats.locator('[data-metric="games"]'), '2026-03-18', '2026-03-19'],
+    [insights.locator('[data-metric="returningDevices"]'), '2026-03-19', '2026-03-19'],
+  ]) {
+    const request = page.waitForRequest((req) => req.url().includes('/admin/stat-history?'));
+    await card.click();
+    const url = new URL((await request).url());
+    expect(url.searchParams.get('from')).toBe(from);
+    expect(url.searchParams.get('to')).toBe(to);
+    await expect(page.locator('#stat-graph-title')).toContainText(`${from} to ${to}`);
+    await page.locator('#stat-graph-modal .stat-graph-modal-close').click();
+  }
+
+  await stats.getByLabel('Start date').fill('2026-03-20');
+  await expect(stats.locator('.range-error')).toBeVisible();
+  await expect(page).toHaveURL(/stats_from=2026-03-18/);
+  await stats.getByLabel('End date').fill('2026-03-20');
+  await expect(page).toHaveURL(/stats_from=2026-03-20/);
+  await expect(page).toHaveURL(/stats_to=2026-03-20/);
+  await expect(insights.getByLabel('Start date')).toHaveValue('2026-03-19');
+  await expect(page.locator('#date-selector')).toHaveValue('2026-03-18');
+});
+
+test('range presets select inclusive periods independently', async ({ page }) => {
+  await page.route(/^http:\/\/admin\.test\/admin(?:\?.*)?$/, (route) => {
+    const query = new URL(route.request().url()).searchParams.toString();
+    return route.fulfill({
+      contentType: 'text/html',
+      body: renderDashboard(query, 'stats', insightsSetup),
+    });
+  });
+  await page.route('http://admin.test/admin/stat-history?*', (route) =>
+    route.fulfill({ json: { data: [{ date: '2026-03-20', value: 1 }] } })
+  );
+  await page.route('https://example.test/**', (route) => route.abort());
+  await page.goto('http://admin.test/admin?date=2026-03-18');
+
+  const stats = page.locator('.all-time-stats');
+  const insights = page.locator('.insights');
+  for (const width of [360, 1600]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const panel of [stats, insights]) {
+      const form = await panel.locator('.range-form').boundingBox();
+      const cards = await panel.locator('.stats-grid').boundingBox();
+      expect(cards.y - (form.y + form.height)).toBeGreaterThanOrEqual(12);
+    }
+  }
+  for (const panel of [stats, insights]) {
+    await expect(panel.getByLabel('Start date')).toHaveValue('2026-02-19');
+    await expect(panel.getByLabel('End date')).toHaveValue('2026-03-20');
+    await expect(panel.getByRole('button', { name: '30 days' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    await expect(panel.getByRole('button', { name: '60 days' })).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    );
+    const buttons = panel.locator('.range-presets button');
+    const first = await buttons.nth(0).boundingBox();
+    const second = await buttons.nth(1).boundingBox();
+    expect(first.x + first.width).toBeCloseTo(second.x, 0);
+    const colors = await buttons.evaluateAll((items) =>
+      items.map((item) => getComputedStyle(item).backgroundColor)
+    );
+    expect(colors[0]).not.toBe(colors[1]);
+  }
+
+  await stats.getByRole('button', { name: '60 days' }).click();
+  await expect(stats.getByLabel('Start date')).toHaveValue('2026-01-20');
+  await expect(stats.getByRole('button', { name: '60 days' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  );
+  await expect(insights.getByRole('button', { name: '30 days' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  );
+  const graphRequest = page.waitForRequest((req) => req.url().includes('/admin/stat-history?'));
+  await stats.locator('[data-metric="games"]').click();
+  const graphUrl = new URL((await graphRequest).url());
+  expect(graphUrl.searchParams.get('from')).toBe('2026-01-20');
+  expect(graphUrl.searchParams.get('to')).toBe('2026-03-20');
+  await page.locator('#stat-graph-modal .stat-graph-modal-close').click();
+
+  await insights.getByRole('button', { name: '365 days' }).click();
+  await expect(insights.getByLabel('Start date')).toHaveValue('2025-03-21');
+  await expect(insights.getByRole('button', { name: '365 days' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  );
+  await expect(stats.getByRole('button', { name: '60 days' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  );
+  await expect(page.locator('#date-selector')).toHaveValue('2026-03-18');
+  await stats.getByRole('button', { name: '365 days' }).click();
+  await expect(stats.getByLabel('Start date')).toHaveValue('2025-03-21');
+  await expect(stats.getByRole('button', { name: '365 days' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  );
+  await stats.getByRole('button', { name: '30 days' }).click();
+  await expect(stats.getByRole('button', { name: '30 days' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  );
+  await expect(insights.getByRole('button', { name: '365 days' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  );
+});
 
 for (const { zone, width, reset, peak, peakCount } of [
   { zone: 'America/New_York', width: 360, reset: '02:00', peak: '06:00–07:00', peakCount: 10 },
@@ -787,14 +940,14 @@ test('changing dates updates daily results without losing editor state and suppo
   await expect(cards.locator('strong')).toHaveText(['0', '0', '—', '0', '0', '—', '—', '—']);
   await expect(daily.locator('.chart')).toBeHidden();
   await expect(page.locator('.all-time-stats .stat-label')).toHaveText([
-    'Completed games, all time',
+    'Completed games',
     'Scores Shared',
     'Speedy Runs',
     'Fastest Run',
     'Average Run Duration',
     'Days with no perfect 10s',
     'Daily plays per day',
-    'All-time average score',
+    'Average score',
   ]);
   await expect(
     page.locator('.all-time-stats .stat').filter({ hasText: 'Fastest Run' }).locator('strong')

@@ -75,6 +75,7 @@ class CodespaceSeeder extends Seeder
         $todayGameDate = $nowUtc->copy()->subHours(6)->toDateString();
         $batchSize = 500;
         $runsPerDay = 75;
+        $returningDeviceIds = array_map(fn () => (string) Str::uuid(), range(0, 59));
 
         // Get a GameService instance for card selection
         $gameService = app(GameService::class);
@@ -140,6 +141,9 @@ class CodespaceSeeder extends Seeder
 
                 $batch[] = [
                     'submission_id' => (string) Str::uuid(),
+                    'device_id' => $run < count($returningDeviceIds)
+                        ? $returningDeviceIds[$run]
+                        : (string) Str::uuid(),
                     'date' => $gameDate,
                     'hard_mode' => $hardMode,
                     'score' => $score,
