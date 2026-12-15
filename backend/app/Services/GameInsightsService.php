@@ -130,6 +130,8 @@ class GameInsightsService
 
         $uniqueDevices = count($deviceDays);
         $newDevices = count(array_filter($deviceDays, fn ($_, $id) => ($firstSeen[$id] ?? null) >= $days[0], ARRAY_FILTER_USE_BOTH));
+        $returningDeviceDays = array_sum(array_column($daily, 'returning'));
+        $activeDeviceDays = array_sum(array_column($daily, 'active'));
 
         $retention = [];
         foreach (['next day' => 1, 'after 7 days' => 7] as $label => $lag) {
@@ -158,7 +160,7 @@ class GameInsightsService
             'averageDaily' => round(array_sum(array_column($daily, 'active')) / count($days), 1),
             'uniqueDevices' => $uniqueDevices,
             'newDevices' => $newDevices,
-            'returningRate' => $this->rate($uniqueDevices - $newDevices, $uniqueDevices),
+            'returningRate' => $this->rate($returningDeviceDays, $activeDeviceDays),
             'retention' => $retention,
             'spread' => $spread,
         ];

@@ -620,7 +620,7 @@ class AdminTest extends TestCase
         }
     }
 
-    public function test_game_insights_count_new_returning_and_next_day_retention(): void
+    public function test_game_insights_calculate_returning_device_share_and_next_day_retention(): void
     {
         Carbon::setTestNow('2026-03-20 12:00:00 UTC');
         $this->insertResult(['device_id' => 'returner', 'date' => '2026-03-18', 'created_at' => '2026-03-18 12:00:00']);
@@ -630,7 +630,7 @@ class AdminTest extends TestCase
         $players = app(GameInsightsService::class)->build('2026-03-20')['players'];
 
         $this->assertSame(2, $players['uniqueDevices']);
-        $this->assertEquals(0.0, $players['returningRate']);
+        $this->assertEquals(33.3, $players['returningRate']);
         $this->assertEquals(50.0, $players['retention'][0]['rate']);
     }
 
