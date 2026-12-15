@@ -91,36 +91,79 @@ class StatisticsService
     public function history(string $metric, int $days): array
     {
         $endDate = Carbon::parse($this->games->gameDate(), 'UTC');
+        $firstDate = $endDate->copy()->subDays($days - 1)->toDateString();
+        $lastDate = $endDate->toDateString();
+
+        // A game day runs from 06:00 UTC on its date to 06:00 UTC the next day.
+        $windowStart = Carbon::parse($firstDate, 'UTC')->addHours(6);
+        $windowEnd = Carbon::parse($lastDate, 'UTC')->addDay()->addHours(6);
+
+        $resultRows = DB::table('game_results')
+            ->whereBetween('date', [$firstDate, $lastDate])
+            ->groupBy('date')
+            ->select('date')
+            ->selectRaw('COUNT(*) as plays')
+            ->selectRaw('SUM(CASE WHEN score_copied = 1 THEN 1 ELSE 0 END) as shares')
+            ->selectRaw('MAX(CASE WHEN first_ten = 1 AND score_copied = 1 THEN 1 ELSE 0 END) as first_ten_copied')
+            ->selectRaw('SUM(CASE WHEN score = 10 THEN 1 ELSE 0 END) as perfects')
+            ->selectRaw('AVG(score) as avg_score')
+            ->selectRaw('COUNT(duration_ms) as duration_count, SUM(duration_ms) as duration_total, MIN(duration_ms) as fastest')
+            ->selectRaw('SUM(CASE WHEN duration_ms < 60000 THEN 1 ELSE 0 END) as speedy')
+            ->get()
+            ->keyBy('date');
+
+        $gameDay = $this->gameDayExpression();
+        $practiceRows = DB::table('practice_plays')
+            ->where('created_at', '>=', $windowStart)
+            ->where('created_at', '<', $windowEnd)
+            ->groupByRaw($gameDay)
+            ->selectRaw("{$gameDay} as game_date")
+            ->selectRaw('COUNT(*) as plays')
+            ->selectRaw('COUNT(duration_ms) as duration_count, SUM(duration_ms) as duration_total, MIN(duration_ms) as fastest')
+            ->selectRaw('SUM(CASE WHEN duration_ms < 60000 THEN 1 ELSE 0 END) as speedy')
+            ->get()
+            ->keyBy('game_date');
+
         $data = [];
 
         for ($offset = $days - 1; $offset >= 0; $offset--) {
             $date = $endDate->copy()->subDays($offset)->toDateString();
-            $start = Carbon::parse($date, 'UTC')->addHours(6);
-            $end = $start->copy()->addDay();
-            $results = fn () => DB::table('game_results')->where('date', $date);
-            $practice = fn () => DB::table('practice_plays')->where('created_at', '>=', $start)->where('created_at', '<', $end);
+            $results = $resultRows->get($date);
+            $practice = $practiceRows->get($date);
 
-            $durations = fn () => $this->getDurationStats($results(), $practice());
-            $durationTotals = in_array($metric, ['speedy', 'fastest', 'avgDuration'], true) ? $durations() : null;
+            $durationCount = (int) ($results->duration_count ?? 0) + (int) ($practice->duration_count ?? 0);
+            $durationTotal = (int) ($results->duration_total ?? 0) + (int) ($practice->duration_total ?? 0);
+            $fastest = collect([$results->fastest ?? null, $practice->fastest ?? null])
+                ->filter(fn ($duration) => $duration !== null)
+                ->map(fn ($duration) => (int) $duration)
+                ->min();
 
             $value = match ($metric) {
-                'games' => $results()->count() + $practice()->count(),
-                'dailyPlays' => $results()->count(),
-                'shares' => $results()->where('score_copied', true)->count(),
-                'perfects' => $results()->where('score', 10)->count(),
-                'speedy' => $durationTotals['speedy'],
-                'fastest' => $durationTotals['fastest'],
-                'avgDuration' => $durationTotals['average'],
-                'avgScore' => ($avg = $results()->avg('score')) === null ? null : (float) $avg,
+                'games' => (int) ($results->plays ?? 0) + (int) ($practice->plays ?? 0),
+                'dailyPlays' => (int) ($results->plays ?? 0),
+                'shares' => (int) ($results->shares ?? 0),
+                'perfects' => (int) ($results->perfects ?? 0),
+                'speedy' => (int) ($results->speedy ?? 0) + (int) ($practice->speedy ?? 0),
+                'fastest' => $fastest,
+                'avgDuration' => $durationCount ? $durationTotal / $durationCount : null,
+                'avgScore' => isset($results->avg_score) ? (float) $results->avg_score : null,
             };
 
             $point = ['date' => $date, 'value' => $value];
             if ($metric === 'shares') {
-                $point['firstTenCopied'] = $results()->where('first_ten', true)->where('score_copied', true)->exists();
+                $point['firstTenCopied'] = (bool) ($results->first_ten_copied ?? false);
             }
             $data[] = $point;
         }
 
         return $data;
+    }
+
+    private function gameDayExpression(): string
+    {
+        // Shift timestamps back six hours so each play is grouped under the game day it belongs to.
+        return DB::connection()->getDriverName() === 'sqlite'
+            ? "date(created_at, '-6 hours')"
+            : 'DATE(DATE_SUB(created_at, INTERVAL 6 HOUR))';
     }
 }
