@@ -88,9 +88,14 @@ Login attempts are rate-limited. Serve the site over HTTPS in production and
 set `SESSION_SECURE_COOKIE=true`; use shared database-backed sessions and
 cache across instances.
 
-Counts represent completed submissions, not games started. All-time totals
-include only results recorded by this backend (not historical CounterAPI
-counts). "Today" follows the game's 06:00 UTC rollover. The graph shows daily
+Counts represent completed submissions, not games started. Date-based totals
+and graphs exclude 17,966 undated legacy games. All-time Stats and Player &
+Game Insights default to the last 30 game days. Each panel's start and end dates
+are inclusive and independently control its cards and graphs; the 30-, 60- and
+365-day buttons select periods ending on the current game day.
+The daily-play average and days without a perfect score count only dates with
+daily submissions, including the selected end date. "Today" follows the game's
+06:00 UTC rollover. The daily-results graph shows daily
 score distributions because practice scores are not stored. Daily card
 percentages come from the challenge snapshot; answer percentages are based on
 completed results in each mode.

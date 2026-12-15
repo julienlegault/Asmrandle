@@ -110,7 +110,8 @@ class AdminTest extends TestCase
         ]);
         $session = ['admin' => ['id' => $id, 'password_hash' => $hash]];
         $this->withSession($session)->get('/admin')->assertOk()
-            ->assertViewHas('totalGames', 7 + 17966)->assertViewHas('practiceToday', 2)
+            ->assertViewHas('totalGames', 6)->assertViewHas('practiceToday', 2)
+            ->assertViewHas('statsFrom', '2026-02-14')->assertViewHas('statsTo', '2026-03-15')
             ->assertViewHas('counts', [[0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1], [0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0]])
             ->assertViewHas('hardestQuestion', ['number' => 4, 'correct' => 1, 'percentage' => 1 / 3 * 100])
             ->assertSee('4: 33.3%')
@@ -122,6 +123,7 @@ class AdminTest extends TestCase
         Carbon::setTestNow('2026-03-16 06:00:00 UTC');
         $this->withSession($session)->get('/admin')->assertOk()
             ->assertViewHas('practiceToday', 1)->assertViewHas('hardestQuestion', null)
+            ->assertViewHas('statsFrom', '2026-02-15')->assertViewHas('statsTo', '2026-03-16')
             ->assertSee('The daily challenge has not been started yet.');
     }
 
@@ -200,10 +202,10 @@ class AdminTest extends TestCase
         $response->assertViewHas('scoresShared', 2)->assertViewHas('totalScoresShared', 3);
         $response->assertViewHas('perfectScoreStats', [
             'noPerfects' => 1,
-            'totalDays' => 1,
-            'percentage' => 100.0,
+            'totalDays' => 2,
+            'percentage' => 50.0,
         ]);
-        $response->assertViewHas('dailyPlaysPerDay', 3.0);
+        $response->assertViewHas('dailyPlaysPerDay', 4.0);
         $response->assertViewHas('allTimeAverageScore', 9.625);
 
         // Check displayed text
@@ -211,10 +213,10 @@ class AdminTest extends TestCase
         $response->assertSee('Scores Shared');
         $response->assertSee('Days with no perfect 10s');
         $response->assertSee('1');
-        $response->assertSee('100.0');
+        $response->assertSee('50.0');
         $response->assertSee('Daily plays per day');
-        $response->assertSee('3.0');
-        $response->assertSee('All-time average score');
+        $response->assertSee('4.0');
+        $response->assertSee('Average score');
         $response->assertSee('9.63');
 
         $this->withSession($session)->get('/admin?date=2026-03-18')->assertOk()
@@ -308,7 +310,7 @@ class AdminTest extends TestCase
         $this->assertSame(1, DB::table('game_results')->value('score_copied'));
     }
 
-    public function test_all_time_day_statistics_only_include_completed_game_days(): void
+    public function test_all_time_day_statistics_include_the_current_game_day(): void
     {
         Carbon::setTestNow('2026-03-20 05:59:59 UTC');
         $hash = Hash::make('a-long-password');
@@ -328,8 +330,8 @@ class AdminTest extends TestCase
         $insertResult('2026-03-19', 9, '2026-03-20 05:59:59');
 
         $this->withSession($session)->get('/admin')->assertOk()
-            ->assertViewHas('perfectScoreStats', ['noPerfects' => 0, 'totalDays' => 0, 'percentage' => 0])
-            ->assertViewHas('dailyPlaysPerDay', 0.0);
+            ->assertViewHas('perfectScoreStats', ['noPerfects' => 1, 'totalDays' => 1, 'percentage' => 100.0])
+            ->assertViewHas('dailyPlaysPerDay', 2.0);
 
         $insertResult('2026-03-17', 10, '2026-03-17 12:00:00');
         $insertResult('2026-03-17', 8, '2026-03-17 13:00:00');
@@ -337,16 +339,16 @@ class AdminTest extends TestCase
         $insertResult('2026-03-20', 10, '2026-03-20 06:00:00');
 
         $this->withSession($session)->get('/admin?date=2026-03-17')->assertOk()
-            ->assertViewHas('perfectScoreStats', ['noPerfects' => 0, 'totalDays' => 2, 'percentage' => 0.0])
-            ->assertViewHas('dailyPlaysPerDay', 1.5)
-            ->assertSee('0/2 <span class="muted">(0.0%)</span>', false);
+            ->assertViewHas('perfectScoreStats', ['noPerfects' => 1, 'totalDays' => 3, 'percentage' => (1 / 3) * 100])
+            ->assertViewHas('dailyPlaysPerDay', 5 / 3)
+            ->assertSee('1/3 <span class="muted">(33.3%)</span>', false);
 
         Carbon::setTestNow('2026-03-20 06:00:00 UTC');
         $this->withSession($session)->get('/admin')->assertOk()
             ->assertViewHas('perfectScoreStats', [
-                'noPerfects' => 1, 'totalDays' => 3, 'percentage' => (1 / 3) * 100,
+                'noPerfects' => 1, 'totalDays' => 4, 'percentage' => 25.0,
             ])
-            ->assertViewHas('dailyPlaysPerDay', 5 / 3);
+            ->assertViewHas('dailyPlaysPerDay', 1.5);
     }
 
     public function test_dashboard_allows_viewing_historical_dates(): void
@@ -496,6 +498,85 @@ class AdminTest extends TestCase
             'answers' => json_encode(array_fill(0, 10, true)), 'duration_ms' => 50000,
             'created_at' => '2026-03-19 12:00:00', 'updated_at' => now(),
         ], $overrides));
+    }
+
+    public function test_dashboard_and_graphs_use_independent_inclusive_date_ranges(): void
+    {
+        Carbon::setTestNow('2026-03-20 12:00:00 UTC');
+        $hash = Hash::make('a-long-password');
+        $id = DB::table('admin_accounts')->insertGetId([
+            'username' => 'admin', 'password' => $hash, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $session = ['admin' => ['id' => $id, 'password_hash' => $hash]];
+        $this->insertResult(['device_id' => 'old', 'date' => '2026-03-17']);
+        $this->insertResult(['device_id' => 'a', 'date' => '2026-03-18', 'score' => 10, 'score_copied' => true]);
+        $this->insertResult(['device_id' => 'a', 'date' => '2026-03-19', 'score' => 8, 'duration_ms' => 70000]);
+        $this->insertResult(['device_id' => 'b', 'date' => '2026-03-19', 'score' => 6, 'duration_ms' => null]);
+        $this->insertResult(['device_id' => 'later', 'date' => '2026-03-20']);
+        foreach ([
+            ['2026-03-18 05:59:59', 10000],
+            ['2026-03-18 06:00:00', 30000],
+            ['2026-03-20 05:59:59', 90000],
+            ['2026-03-20 06:00:00', 20000],
+        ] as [$createdAt, $duration]) {
+            DB::table('practice_plays')->insert(['created_at' => $createdAt, 'duration_ms' => $duration]);
+        }
+
+        $this->withSession($session)
+            ->get('/admin?date=2026-03-17&stats_from=2026-03-18&stats_to=2026-03-19&insights_from=2026-03-19&insights_to=2026-03-19')
+            ->assertOk()
+            ->assertViewHas('date', '2026-03-17')
+            ->assertViewHas('totalGames', 5)
+            ->assertViewHas('totalScoresShared', 1)
+            ->assertViewHas('allTimeDurations', ['speedy' => 2, 'fastest' => 30000, 'average' => 60000])
+            ->assertViewHas('perfectScoreStats', ['noPerfects' => 1, 'totalDays' => 2, 'percentage' => 50.0])
+            ->assertViewHas('dailyPlaysPerDay', 1.5)
+            ->assertViewHas('allTimeAverageScore', 8.0)
+            ->assertViewHas('insights', fn ($insights) => $insights['windowDays'] === 1
+                && $insights['players']['uniqueDevices'] === 2
+                && $insights['players']['returningRate'] === 50.0);
+
+        $this->withSession($session)->getJson('/admin/stat-history?metric=games&from=2026-03-18&to=2026-03-19')
+            ->assertOk()->assertExactJson(['data' => [
+                ['date' => '2026-03-18', 'value' => 2],
+                ['date' => '2026-03-19', 'value' => 3],
+            ]]);
+        $this->withSession($session)->getJson('/admin/stat-history?metric=returningDevices&from=2026-03-19&to=2026-03-19')
+            ->assertOk()->assertExactJson(['data' => [['date' => '2026-03-19', 'value' => 1]]]);
+        $this->withSession($session)->getJson('/admin/stat-history?metric=games&from=2025-03-01&to=2026-03-19')
+            ->assertOk()->assertJsonCount(384, 'data');
+        $this->insertResult(['device_id' => 'boundary', 'date' => '2026-02-19']);
+        $this->insertResult(['device_id' => 'too-old', 'date' => '2026-02-18']);
+        $this->withSession($session)->get('/admin')
+            ->assertViewHas('statsFrom', '2026-02-19')
+            ->assertViewHas('statsTo', '2026-03-20')
+            ->assertViewHas('insightsFrom', '2026-02-19')
+            ->assertViewHas('insightsTo', '2026-03-20')
+            ->assertViewHas('totalGames', 10)
+            ->assertViewHas('insights', fn ($insights) => $insights['windowDays'] === 30
+                && $insights['players']['uniqueDevices'] === 5);
+    }
+
+    public function test_dashboard_and_graphs_reject_invalid_date_ranges(): void
+    {
+        Carbon::setTestNow('2026-03-20 12:00:00 UTC');
+        $hash = Hash::make('a-long-password');
+        $id = DB::table('admin_accounts')->insertGetId([
+            'username' => 'admin', 'password' => $hash, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $session = ['admin' => ['id' => $id, 'password_hash' => $hash]];
+        foreach ([
+            'from=2026-03-20&to=2026-03-19',
+            'from=2026-03-19&to=2026-03-21',
+            'from=2026-02-30&to=2026-03-19',
+            'from=2026-03-19',
+        ] as $query) {
+            $this->withSession($session)->getJson("/admin/stat-history?metric=games&{$query}")->assertUnprocessable();
+        }
+        $this->withSession($session)->getJson('/admin?stats_from=2026-03-20&stats_to=2026-03-19')
+            ->assertUnprocessable();
+        $this->withSession($session)->getJson('/admin?insights_from=2026-03-19')
+            ->assertUnprocessable();
     }
 
     public function test_device_stat_history_splits_daily_devices_into_new_and_returning(): void

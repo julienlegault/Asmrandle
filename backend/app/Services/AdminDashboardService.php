@@ -7,15 +7,13 @@ use Illuminate\Support\Facades\DB;
 
 class AdminDashboardService
 {
-    private const COMPLETED_GAMES_OFFSET = 17966;
-
     public function __construct(
         private GameService $games,
         private StatisticsService $statistics,
         private GameInsightsService $insights,
     ) {}
 
-    public function data(string $page, $viewDate, $runsOrder, bool $editing, bool $hasSource, $sourceDate): array
+    public function data(string $page, $viewDate, $runsOrder, bool $editing, bool $hasSource, $sourceDate, array $ranges = []): array
     {
         $gameDate = $this->games->gameDate();
 
@@ -57,12 +55,12 @@ class AdminDashboardService
                 'editing' => $editing,
                 'logos' => SeededRunService::LOGOS,
             ],
-            $page === 'stats' ? $this->statsData($date, $gameDate) : [],
+            $page === 'stats' ? $this->statsData($date, $gameDate, $ranges) : [],
             $page === 'seeded' ? $this->seededData($runsOrder) : [],
         );
     }
 
-    private function statsData(string $date, string $gameDate): array
+    private function statsData(string $date, string $gameDate, array $ranges): array
     {
         $start = Carbon::parse($date, 'UTC')->addHours(6);
         $end = $start->copy()->addDay();
@@ -71,9 +69,22 @@ class AdminDashboardService
         $practiceToday = DB::table('practice_plays')->where('created_at', '>=', $start)
             ->where('created_at', '<', $end)->count();
 
-        $totalGames = DB::table('game_results')->count() + DB::table('practice_plays')->count() + self::COMPLETED_GAMES_OFFSET;
-        $totalScoresShared = DB::table('game_results')->where('score_copied', true)->count();
-        $allTimeDurations = $this->statistics->getDurationStats(DB::table('game_results'), DB::table('practice_plays'));
+        $customStats = isset($ranges['stats_from']);
+        $presetStarts = [];
+        foreach ([30, 60, 365] as $days) {
+            $presetStarts[$days] = Carbon::parse($gameDate, 'UTC')->subDays($days - 1)->toDateString();
+        }
+        $statsFrom = $ranges['stats_from'] ?? $presetStarts[30];
+        $statsTo = $ranges['stats_to'] ?? $gameDate;
+        $insightsFrom = $ranges['insights_from'] ?? $presetStarts[30];
+        $insightsTo = $ranges['insights_to'] ?? $gameDate;
+        $rangeResults = DB::table('game_results')->whereBetween('date', [$statsFrom, $statsTo]);
+        $rangePractice = DB::table('practice_plays')
+            ->where('created_at', '>=', Carbon::parse($statsFrom, 'UTC')->addHours(6))
+            ->where('created_at', '<', Carbon::parse($statsTo, 'UTC')->addDay()->addHours(6));
+        $totalGames = (clone $rangeResults)->count() + (clone $rangePractice)->count();
+        $totalScoresShared = (clone $rangeResults)->where('score_copied', true)->count();
+        $allTimeDurations = $this->statistics->getDurationStats(clone $rangeResults, clone $rangePractice);
         $dailyDurations = $this->statistics->getDurationStats(
             DB::table('game_results')->where('date', $date),
             DB::table('practice_plays')->where('created_at', '>=', $start)->where('created_at', '<', $end),
@@ -115,10 +126,17 @@ class AdminDashboardService
             'results', 'practiceToday', 'totalGames', 'totalScoresShared', 'allTimeDurations', 'dailyDurations',
             'cards', 'counts', 'correct', 'modeTotals', 'hardestQuestion', 'scoresShared', 'firstTenCopied',
         ) + [
-            'perfectScoreStats' => $this->statistics->getPerfectScoreStats($gameDate),
-            'dailyPlaysPerDay' => $this->statistics->getDailyPlaysPerDayAverage($gameDate),
-            'allTimeAverageScore' => $this->statistics->getAllTimeAverageScore(),
-            'insights' => $this->insights->build($gameDate),
+            'perfectScoreStats' => $this->statistics->getPerfectScoreStats($statsTo, $statsFrom),
+            'dailyPlaysPerDay' => $this->statistics->getDailyPlaysPerDayAverage($statsTo, $statsFrom),
+            'allTimeAverageScore' => $this->statistics->getAllTimeAverageScore($statsFrom, $statsTo),
+            'insights' => $this->insights->build($insightsTo, $insightsFrom),
+            'statsFrom' => $statsFrom,
+            'statsTo' => $statsTo,
+            'insightsFrom' => $insightsFrom,
+            'insightsTo' => $insightsTo,
+            'presetStarts' => $presetStarts,
+            'customStats' => $customStats,
+            'customInsights' => isset($ranges['insights_from']),
         ];
     }
 

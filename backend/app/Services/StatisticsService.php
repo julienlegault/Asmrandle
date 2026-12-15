@@ -38,10 +38,10 @@ class StatisticsService
         ];
     }
 
-    public function getPerfectScoreStats(string $date): array
+    public function getPerfectScoreStats(string $date, string $from): array
     {
         $stats = DB::table('game_results')
-            ->where('date', '<', $date)
+            ->whereBetween('date', [$from, $date])
             ->selectRaw('COUNT(DISTINCT date) as total_days')
             ->selectRaw('COUNT(DISTINCT CASE WHEN score = 10 THEN date END) as days_with_perfects')
             ->first();
@@ -63,10 +63,10 @@ class StatisticsService
         ];
     }
 
-    public function getDailyPlaysPerDayAverage(string $date): float
+    public function getDailyPlaysPerDayAverage(string $date, string $from): float
     {
         $stats = DB::table('game_results')
-            ->where('date', '<', $date)
+            ->whereBetween('date', [$from, $date])
             ->selectRaw('COUNT(*) as total_plays')
             ->selectRaw('COUNT(DISTINCT date) as total_days')
             ->first();
@@ -81,16 +81,18 @@ class StatisticsService
         return $totalPlays / $totalDays;
     }
 
-    public function getAllTimeAverageScore(): float
+    public function getAllTimeAverageScore(string $from, string $to): float
     {
-        $result = DB::table('game_results')->selectRaw('AVG(score) as average')->first();
+        $result = DB::table('game_results')
+            ->whereBetween('date', [$from, $to])
+            ->selectRaw('AVG(score) as average')->first();
 
         return $result->average ?? 0;
     }
 
-    public function history(string $metric, int $days): array
+    public function history(string $metric, int $days, ?string $until = null): array
     {
-        $endDate = Carbon::parse($this->games->gameDate(), 'UTC');
+        $endDate = Carbon::parse($until ?? $this->games->gameDate(), 'UTC');
         $firstDate = $endDate->copy()->subDays($days - 1)->toDateString();
         $lastDate = $endDate->toDateString();
 
