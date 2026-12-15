@@ -111,6 +111,11 @@ test('desktop admin pages use the screen and stats graphs retain a clickable bac
   expect(dialog.width).toBeGreaterThan(1400);
   expect(graphBox.width).toBeGreaterThan(1300);
   expect(graphBox.height).toBeGreaterThan(500);
+  await overlay.locator('.stat-graph-modal-close').click();
+  await expect(overlay).toBeHidden();
+
+  await page.locator('[data-metric="games"]').click();
+  await expect(page.locator('#stat-graph-loading')).toBeHidden();
   await page.mouse.click(2, 2);
   await expect(overlay).toBeHidden();
 

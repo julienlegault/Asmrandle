@@ -1361,7 +1361,7 @@
     const statGraphCanvas = document.getElementById('stat-graph-canvas');
     const statGraphTooltip = document.getElementById('stat-graph-tooltip');
     const statGraphMessage = document.getElementById('stat-graph-loading');
-    const closeModalBtn = document.querySelector('.stat-graph-modal-close');
+    const closeModalBtn = statGraphModal.querySelector('.stat-graph-modal-close');
     const graphPadding = { left: 55, right: 25, top: 25, bottom: 40 };
     let graphState = null;
     let graphRequest = 0;
