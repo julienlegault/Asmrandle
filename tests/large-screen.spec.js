@@ -14,6 +14,8 @@ test('hard mode preserves artwork proportions and does not reveal names', async 
   await page.route('http://artwork.test/**', (route) => {
     const pathname = new URL(route.request().url()).pathname;
     if (pathname === '/') return route.fulfill({ contentType: 'text/html', body: html });
+    if (pathname.startsWith('/game/'))
+      return route.fulfill({ path: path.join(__dirname, '../frontend', pathname) });
     if (pathname === '/api/config')
       return route.fulfill({ json: { fastModeAvailable: false, logo: 'standard' } });
     if (pathname === '/api/games')
@@ -71,6 +73,8 @@ test('large screens scale the desktop game without clipping its content', async 
   await page.route('http://large-screen.test/**', (route) => {
     const pathname = new URL(route.request().url()).pathname;
     if (pathname === '/') return route.fulfill({ contentType: 'text/html', body: html });
+    if (pathname.startsWith('/game/'))
+      return route.fulfill({ path: path.join(__dirname, '../frontend', pathname) });
     if (pathname === '/api/config')
       return route.fulfill({ json: { fastModeAvailable: false, logo: 'standard' } });
     if (pathname === '/api/games')

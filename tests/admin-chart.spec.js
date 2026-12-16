@@ -3,11 +3,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 test('daily chart labels sit above and centered on their bars', async ({ page }) => {
-  const template = fs.readFileSync(
-    path.join(__dirname, '../backend/resources/views/admin/dashboard.blade.php'),
+  const styles = fs.readFileSync(
+    path.join(__dirname, '../backend/public/assets/admin.css'),
     'utf8'
   );
-  const styles = template.match(/<style>([\s\S]*?)<\/style>/)[1];
 
   for (const width of [1200, 360]) {
     await page.setViewportSize({ width, height: 800 });
@@ -54,21 +53,17 @@ test('daily chart labels sit above and centered on their bars', async ({ page })
 test('shares history replaces first-ten copied dots with clickable checkboxes', async ({
   page,
 }) => {
-  const template = fs.readFileSync(
-    path.join(__dirname, '../backend/resources/views/admin/dashboard.blade.php'),
+  const graphScript = fs.readFileSync(
+    path.join(__dirname, '../backend/public/assets/stat-graph.js'),
     'utf8'
   );
-  const graphScript = template
-    .split('// Stat graph functionality')[1]
-    .split('</script>')[0]
-    .replace("{{ route('admin.stat-history', absolute: false) }}", '/admin/stat-history');
 
   await page.setContent(`
     <div class="all-time-stats" data-from="2026-03-18" data-to="2026-03-20">
       <button class="stat" data-metric="shares" data-label="Scores Shared"></button>
       <button class="stat" data-metric="games" data-label="Games"></button>
     </div>
-    <div id="stat-graph-modal">
+    <div id="stat-graph-modal" data-history-url="/admin/stat-history">
       <button class="stat-graph-modal-close"></button>
       <div id="stat-graph-title"></div><div id="stat-graph-loading"></div>
       <div id="stat-graph-tooltip"></div>
@@ -139,21 +134,17 @@ test('shares history replaces first-ten copied dots with clickable checkboxes', 
 });
 
 test('long histories hide points and support click and drag selection', async ({ page }) => {
-  const template = fs.readFileSync(
-    path.join(__dirname, '../backend/resources/views/admin/dashboard.blade.php'),
+  const graphScript = fs.readFileSync(
+    path.join(__dirname, '../backend/public/assets/stat-graph.js'),
     'utf8'
   );
-  const graphScript = template
-    .split('// Stat graph functionality')[1]
-    .split('</script>')[0]
-    .replace("{{ route('admin.stat-history', absolute: false) }}", '/admin/stat-history');
   await page.setContent(`
     <style>.scrubbable { touch-action: none; }</style>
     <div class="all-time-stats" data-from="2026-01-01" data-to="2026-02-10">
       <button class="stat" data-metric="games" data-label="Games"></button>
       <button class="stat" data-metric="shares" data-label="Shares"></button>
     </div>
-    <div id="stat-graph-modal">
+    <div id="stat-graph-modal" data-history-url="/admin/stat-history">
       <button class="stat-graph-modal-close"></button>
       <div id="stat-graph-title"></div><div id="stat-graph-loading"></div>
       <div id="stat-graph-tooltip"></div>

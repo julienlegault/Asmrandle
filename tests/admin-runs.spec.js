@@ -2,6 +2,18 @@ const { test, expect } = require('@playwright/test');
 const { execFileSync } = require('node:child_process');
 const path = require('node:path');
 
+test.beforeEach(async ({ page }) => {
+  await page.route('http://admin.test/assets/*', (route) =>
+    route.fulfill({
+      path: path.join(
+        __dirname,
+        '../backend/public/assets',
+        new URL(route.request().url()).pathname.split('/').pop()
+      ),
+    })
+  );
+});
+
 function renderDashboard(query = '', page = 'seeded', setup = '') {
   const php = `
         require 'vendor/autoload.php';
@@ -72,6 +84,48 @@ function renderDashboard(query = '', page = 'seeded', setup = '') {
     encoding: 'utf8',
   });
 }
+
+test('seeded editor safely receives card data containing HTML', async ({ page }) => {
+  const html = renderDashboard(
+    '',
+    'seeded',
+    `Illuminate\\Support\\Facades\\DB::table('cards')->insert([
+      'scryfall_id' => 'html-card', 'slug' => 'html-card',
+      'name' => '</script><img src=x onerror=alert(1)>',
+      'image_url' => 'https://example.test/card.jpg', 'art_url' => 'https://example.test/art.jpg',
+      'inclusion' => 1, 'potential_decks' => 100, 'legal' => true,
+      'created_at' => now(), 'updated_at' => now(),
+    ]);`
+  );
+  await page.route('http://admin.test/admin/seeded-runs', (route) =>
+    route.fulfill({ contentType: 'text/html', body: html })
+  );
+  await page.goto('http://admin.test/admin/seeded-runs');
+  await page.locator('#seeded-card-input').fill('</script>');
+  await expect(page.locator('#playable-cards [role="option"]')).toHaveText(
+    '</script><img src=x onerror=alert(1)>'
+  );
+  await expect(page.locator('img[onerror]')).toHaveCount(0);
+});
+
+test('deleting a seeded run still requires confirmation', async ({ page }) => {
+  const html = renderDashboard();
+  await page.route('http://admin.test/admin/seeded-runs', (route) =>
+    route.fulfill({ contentType: 'text/html', body: html })
+  );
+  await page.goto('http://admin.test/admin/seeded-runs');
+  let submitted = false;
+  await page.route('http://admin.test/admin/seeded-runs/*', (route) => {
+    submitted = true;
+    return route.fulfill({ status: 200, body: 'Deleted' });
+  });
+  page.once('dialog', (dialog) => dialog.dismiss());
+  await page.locator('.delete-seeded-run button').first().click();
+  expect(submitted).toBe(false);
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.locator('.delete-seeded-run button').first().click();
+  await expect.poll(() => submitted).toBe(true);
+});
 
 test('desktop admin pages use the screen and stats graphs retain a clickable backdrop', async ({
   page,
@@ -1052,8 +1106,11 @@ test('changing dates updates daily results without losing editor state and suppo
 
 test('seeded runs fit on mobile, including expanded matchups', async ({ page }) => {
   const html = renderDashboard();
+  await page.route('http://admin.test/admin/seeded-runs', (route) =>
+    route.fulfill({ contentType: 'text/html', body: html })
+  );
   await page.setViewportSize({ width: 320, height: 800 });
-  await page.setContent(html);
+  await page.goto('http://admin.test/admin/seeded-runs');
   const rows = page.locator('.manage-runs-row');
   await expect(rows).toHaveCount(10);
   await expect(page.locator('.runs-sort-mobile')).toBeVisible();
