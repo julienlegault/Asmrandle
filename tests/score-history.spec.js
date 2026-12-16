@@ -10,6 +10,8 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/*', (route) => {
     const requestUrl = new URL(route.request().url());
     if (requestUrl.pathname === '/') return route.fulfill({ contentType: 'text/html', body: html });
+    if (requestUrl.pathname.startsWith('/game/'))
+      return route.fulfill({ path: path.join(__dirname, '../frontend', requestUrl.pathname) });
     if (requestUrl.pathname === '/api/config')
       return route.fulfill({ json: { fastModeAvailable: true, logo: 'standard' } });
     if (requestUrl.pathname === '/api/games')

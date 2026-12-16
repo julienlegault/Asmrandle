@@ -26,9 +26,16 @@ Route::middleware(AuthenticateAdmin::class)->group(function () {
 });
 
 Route::get('/{directory}/{file}', function (string $directory, string $file) {
-    abort_unless(in_array($directory, ['images', 'favicons'], true), 404);
+    abort_unless(in_array($directory, ['images', 'favicons', 'game'], true), 404);
+    if ($directory === 'game') {
+        abort_unless(in_array($file, ['game.css', 'game.js', 'score-history.js'], true), 404);
+    }
     $path = base_path("../frontend/{$directory}/{$file}");
     abort_unless(is_file($path), 404);
 
-    return response()->file($path);
+    $headers = $directory === 'game'
+        ? ['Content-Type' => str_ends_with($file, '.css') ? 'text/css; charset=utf-8' : 'text/javascript; charset=utf-8']
+        : [];
+
+    return response()->file($path, $headers);
 })->where('file', '[A-Za-z0-9._-]+');

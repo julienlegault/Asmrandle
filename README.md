@@ -39,8 +39,9 @@ browser test seeder must never be used for production data.
 
 ## Architecture
 
-- `frontend/`: HTML, game UI and public assets.
+- `frontend/`: HTML, game UI and public assets; `frontend/game/` contains the game CSS and scripts.
 - `backend/`: Laravel API, MySQL migrations, card importers and scheduling.
+- `backend/public/assets/`: admin dashboard CSS and scripts, served directly by Laravel's public directory.
 - `backend/data/formatted_card_list.js`: legacy slug list used to match
   double-faced cards to existing EDHRec pages; it is not served to browsers.
 
