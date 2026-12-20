@@ -78,7 +78,7 @@ test('large screens scale the desktop game without clipping its content', async 
     if (pathname === '/api/config')
       return route.fulfill({ json: { fastModeAvailable: false, logo: 'standard' } });
     if (pathname === '/api/games')
-      return route.fulfill({ json: { id: 'game', date, logo: 'standard' } });
+      return route.fulfill({ json: { id: 'game', date, logo: 'standard', answers: [] } });
     if (pathname === '/api/results/today')
       return route.fulfill({
         json: {

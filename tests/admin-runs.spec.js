@@ -901,7 +901,8 @@ for (const width of [360, 1600]) {
     const games = daily.getByRole('button', { name: /Daily games/ });
     const hardest = daily.getByRole('button', { name: /Hardest Question/ });
     const scoresDialog = page.getByRole('dialog', { name: `Daily games — ${today}` });
-    await expect(daily.locator('.chart')).toBeHidden();
+    await expect(daily.locator('#daily-scores-dialog .chart')).toBeHidden();
+    await expect(daily.locator('#daily-abandoned-dialog .chart')).toBeHidden();
     await expect(daily.locator('.pairs')).toBeHidden();
     await expect(hardest.locator('strong')).toHaveText('—');
     await games.focus();
@@ -989,10 +990,12 @@ test('changing dates updates daily results without losing editor state and suppo
     'Fastest Run',
     'Average Run Duration',
     'Hardest Question',
+    'Abandoned runs',
   ];
   await expect(cards.locator('.stat-label')).toHaveText(labels);
-  await expect(cards.locator('strong')).toHaveText(['0', '0', '—', '0', '0', '—', '—', '—']);
-  await expect(daily.locator('.chart')).toBeHidden();
+  await expect(cards.locator('strong')).toHaveText(['0', '0', '—', '0', '0', '—', '—', '—', '0']);
+  await expect(daily.locator('#daily-scores-dialog .chart')).toBeHidden();
+  await expect(daily.locator('#daily-abandoned-dialog .chart')).toBeHidden();
   await expect(page.locator('.all-time-stats .stat-label')).toHaveText([
     'Completed games',
     'Scores Shared',
@@ -1002,6 +1005,7 @@ test('changing dates updates daily results without losing editor state and suppo
     'Days with no perfect 10s',
     'Daily plays per day',
     'Average score',
+    'Abandoned runs',
   ]);
   await expect(
     page.locator('.all-time-stats .stat').filter({ hasText: 'Fastest Run' }).locator('strong')
@@ -1012,9 +1016,13 @@ test('changing dates updates daily results without losing editor state and suppo
       .filter({ hasText: 'Average Run Duration' })
       .locator('strong')
   ).toHaveText('53.5 s');
-  await expect(daily.locator('.chart > .bar-group')).toHaveCount(11);
-  await expect(daily.locator('.chart > .bar-group > .bars > .bar.regular')).toHaveCount(11);
-  await expect(daily.locator('.chart > .bar-group > .bars > .bar.hard')).toHaveCount(11);
+  await expect(daily.locator('#daily-scores-dialog .chart > .bar-group')).toHaveCount(11);
+  await expect(
+    daily.locator('#daily-scores-dialog .chart > .bar-group > .bars > .bar.regular')
+  ).toHaveCount(11);
+  await expect(
+    daily.locator('#daily-scores-dialog .chart > .bar-group > .bars > .bar.hard')
+  ).toHaveCount(11);
   await expect(daily.locator('.daily-content .pairs .pair')).toHaveCount(10);
   await page.evaluate(() => {
     window.dashboardMarker = true;
@@ -1030,6 +1038,7 @@ test('changing dates updates daily results without losing editor state and suppo
     '42.0 s',
     '42.0 s',
     '1: 100.0%',
+    '0',
   ]);
   await expect(
     page
@@ -1038,7 +1047,7 @@ test('changing dates updates daily results without losing editor state and suppo
       .locator('strong')
   ).toHaveText('53.5 s');
   await expect(page.locator('#current-date')).toHaveText(yesterday);
-  await expect(daily.locator('.chart > .bar-group')).toHaveCount(11);
+  await expect(daily.locator('#daily-scores-dialog .chart > .bar-group')).toHaveCount(11);
   await expect(daily.locator('.daily-content .pairs .pair')).toHaveCount(10);
   expect(await page.evaluate(() => window.dashboardMarker)).toBe(true);
 
@@ -1053,6 +1062,7 @@ test('changing dates updates daily results without losing editor state and suppo
     '65.0 s',
     '65.0 s',
     '1: 0.0%',
+    '0',
   ]);
   await page.goBack();
   await expect(page.locator('#date-selector')).toHaveValue(yesterday);
@@ -1065,6 +1075,7 @@ test('changing dates updates daily results without losing editor state and suppo
     '42.0 s',
     '42.0 s',
     '1: 100.0%',
+    '0',
   ]);
   await page.goForward();
   await expect(page.locator('#date-selector')).toHaveValue(older);
@@ -1077,6 +1088,7 @@ test('changing dates updates daily results without losing editor state and suppo
     '65.0 s',
     '65.0 s',
     '1: 0.0%',
+    '0',
   ]);
 
   fail = true;
@@ -1097,7 +1109,7 @@ test('changing dates updates daily results without losing editor state and suppo
   try {
     await page.goBack();
     await expect(page.locator('#date-selector')).toHaveValue(today);
-    await expect(cards.locator('strong')).toHaveText(['0', '0', '—', '0', '0', '—', '—', '—']);
+    await expect(cards.locator('strong')).toHaveText(['0', '0', '—', '0', '0', '—', '—', '—', '0']);
   } finally {
     release();
   }
