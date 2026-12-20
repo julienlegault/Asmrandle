@@ -99,7 +99,7 @@ class AdminTest extends TestCase
             DB::table('game_results')->insert([
                 'submission_id' => (string) Str::uuid(), 'date' => '2026-03-15', 'hard_mode' => $hard,
                 'score' => count(array_filter($answers)), 'first_ten' => false,
-                'answers' => json_encode($answers), 'created_at' => now(), 'updated_at' => now(),
+                'answers' => json_encode($answers), 'completed_at' => now(), 'created_at' => now(), 'updated_at' => now(),
             ]);
         }
         DB::table('practice_plays')->insert([
@@ -179,7 +179,7 @@ class AdminTest extends TestCase
             DB::table('game_results')->insert([
                 'submission_id' => (string) Str::uuid(), 'date' => '2026-03-19', 'hard_mode' => false,
                 'score' => 10, 'first_ten' => $i === 0, 'score_copied' => $i < 2,
-                'answers' => json_encode($answers), 'created_at' => now(), 'updated_at' => now(),
+                'answers' => json_encode($answers), 'completed_at' => now(), 'created_at' => now(), 'updated_at' => now(),
             ]);
         }
 
@@ -190,7 +190,7 @@ class AdminTest extends TestCase
             DB::table('game_results')->insert([
                 'submission_id' => (string) Str::uuid(), 'date' => '2026-03-18', 'hard_mode' => false,
                 'score' => 9, 'first_ten' => false, 'score_copied' => $i === 0,
-                'answers' => json_encode($answers), 'created_at' => now(), 'updated_at' => now(),
+                'answers' => json_encode($answers), 'completed_at' => now(), 'created_at' => now(), 'updated_at' => now(),
             ]);
         }
 
@@ -239,7 +239,7 @@ class AdminTest extends TestCase
             DB::table('game_results')->insert([
                 'submission_id' => (string) Str::uuid(), 'date' => '2026-03-19', 'hard_mode' => false,
                 'score' => 0, 'first_ten' => false, 'answers' => json_encode(array_fill(0, 10, false)),
-                'duration_ms' => $duration, 'created_at' => now(), 'updated_at' => now(),
+                'duration_ms' => $duration, 'completed_at' => now(), 'created_at' => now(), 'updated_at' => now(),
             ]);
             DB::table('practice_plays')->insert(['duration_ms' => $duration, 'created_at' => now()]);
         }
@@ -271,7 +271,7 @@ class AdminTest extends TestCase
             DB::table('game_results')->insert([
                 'submission_id' => (string) Str::uuid(), 'date' => $date, 'hard_mode' => false,
                 'score' => 0, 'first_ten' => false, 'answers' => json_encode(array_fill(0, 10, false)),
-                'duration_ms' => $duration, 'created_at' => now(), 'updated_at' => now(),
+                'duration_ms' => $duration, 'completed_at' => now(), 'created_at' => now(), 'updated_at' => now(),
             ]);
         }
         foreach ([
@@ -304,7 +304,7 @@ class AdminTest extends TestCase
         DB::table('game_results')->insert([
             'submission_id' => (string) Str::uuid(), 'date' => '2026-03-19', 'hard_mode' => false,
             'score' => 10, 'first_ten' => true, 'first_ten_copied' => true,
-            'answers' => json_encode(array_fill(0, 10, true)), 'created_at' => now(), 'updated_at' => now(),
+            'answers' => json_encode(array_fill(0, 10, true)), 'completed_at' => now(), 'created_at' => now(), 'updated_at' => now(),
         ]);
         $migration->up();
         $this->assertSame(1, DB::table('game_results')->value('score_copied'));
@@ -323,7 +323,7 @@ class AdminTest extends TestCase
             DB::table('game_results')->insert([
                 'submission_id' => (string) Str::uuid(), 'date' => $date, 'hard_mode' => false,
                 'score' => $score, 'first_ten' => false, 'answers' => json_encode(array_fill(0, 10, true)),
-                'created_at' => $createdAt, 'updated_at' => $createdAt,
+                'completed_at' => $createdAt, 'created_at' => $createdAt, 'updated_at' => $createdAt,
             ]);
         };
         $insertResult('2026-03-19', 9, '2026-03-19 06:00:00');
@@ -376,7 +376,7 @@ class AdminTest extends TestCase
             DB::table('game_results')->insert([
                 'submission_id' => (string) Str::uuid(), 'date' => '2026-03-18', 'hard_mode' => false,
                 'score' => 5, 'first_ten' => false, 'answers' => json_encode(array_fill(0, 10, false)),
-                'created_at' => '2026-03-18 12:00:00', 'updated_at' => '2026-03-18 12:00:00',
+                'completed_at' => '2026-03-18 12:00:00', 'created_at' => '2026-03-18 12:00:00', 'updated_at' => '2026-03-18 12:00:00',
             ]);
         }
 
@@ -384,7 +384,7 @@ class AdminTest extends TestCase
             DB::table('game_results')->insert([
                 'submission_id' => (string) Str::uuid(), 'date' => '2026-03-19', 'hard_mode' => false,
                 'score' => 7, 'first_ten' => false, 'answers' => json_encode(array_fill(0, 10, false)),
-                'created_at' => '2026-03-19 12:00:00', 'updated_at' => '2026-03-19 12:00:00',
+                'completed_at' => '2026-03-19 12:00:00', 'created_at' => '2026-03-19 12:00:00', 'updated_at' => '2026-03-19 12:00:00',
             ]);
         }
 
@@ -438,7 +438,7 @@ class AdminTest extends TestCase
         $insert = fn (int $score, ?int $duration) => DB::table('game_results')->insert([
             'submission_id' => (string) Str::uuid(), 'date' => '2026-03-19', 'hard_mode' => false,
             'score' => $score, 'first_ten' => false, 'answers' => json_encode(array_fill(0, 10, true)),
-            'duration_ms' => $duration, 'created_at' => '2026-03-19 08:00:00', 'updated_at' => '2026-03-19 08:00:00',
+            'duration_ms' => $duration, 'completed_at' => '2026-03-19 08:00:00', 'created_at' => '2026-03-19 08:00:00', 'updated_at' => '2026-03-19 08:00:00',
         ]);
         $insert(10, 90000);
         $insert(7, 30000);
@@ -475,7 +475,7 @@ class AdminTest extends TestCase
             DB::table('game_results')->insert([
                 'submission_id' => (string) Str::uuid(), 'date' => $date, 'hard_mode' => false,
                 'score' => 10, 'first_ten' => $firstTen, 'score_copied' => $copied,
-                'answers' => json_encode(array_fill(0, 10, true)), 'created_at' => now(), 'updated_at' => now(),
+                'answers' => json_encode(array_fill(0, 10, true)), 'completed_at' => now(), 'created_at' => now(), 'updated_at' => now(),
             ]);
         }
 
@@ -490,12 +490,41 @@ class AdminTest extends TestCase
             ->assertOk()->assertExactJson(['data' => [['date' => '2026-03-20', 'value' => 0]]]);
     }
 
+    public function test_abandoned_runs_are_counted_by_day_and_round_without_affecting_completed_stats(): void
+    {
+        Carbon::setTestNow('2026-03-20 07:00:00 UTC');
+        $hash = Hash::make('a-long-password');
+        $id = DB::table('admin_accounts')->insertGetId([
+            'username' => 'admin', 'password' => $hash, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $session = ['admin' => ['id' => $id, 'password_hash' => $hash]];
+
+        $this->insertResult(['date' => '2026-03-19', 'score' => 10]);
+        $this->insertResult(['date' => '2026-03-19', 'score' => null, 'answers' => null, 'completed_at' => null, 'rounds_completed' => 0]);
+        $this->insertResult(['date' => '2026-03-20', 'score' => null, 'answers' => null, 'completed_at' => null, 'rounds_completed' => 3]);
+        $this->insertResult(['date' => '2026-03-20', 'score' => null, 'answers' => null, 'completed_at' => null, 'rounds_completed' => 3]);
+
+        $this->withSession($session)->getJson('/admin/stat-history?metric=abandoned&days=2')
+            ->assertOk()->assertExactJson(['data' => [
+                ['date' => '2026-03-19', 'value' => 1],
+                ['date' => '2026-03-20', 'value' => 2],
+            ]]);
+
+        $this->withSession($session)->get('/admin?date=2026-03-20')->assertOk()
+            ->assertViewHas('totalAbandoned', 3)
+            ->assertViewHas('abandonedToday', 2)
+            ->assertViewHas('abandonedByRound', [0, 0, 0, 2, 0, 0, 0, 0, 0, 0])
+            ->assertViewHas('totalGames', 1);
+    }
+
     private function insertResult(array $overrides): void
     {
+        // Helper rows are completed runs unless a test passes completed_at explicitly.
         DB::table('game_results')->insert(array_merge([
             'submission_id' => (string) Str::uuid(), 'device_id' => null, 'date' => '2026-03-19',
             'hard_mode' => false, 'score' => 5, 'first_ten' => false, 'score_copied' => false,
             'answers' => json_encode(array_fill(0, 10, true)), 'duration_ms' => 50000,
+            'completed_at' => $overrides['created_at'] ?? '2026-03-19 12:00:00',
             'created_at' => '2026-03-19 12:00:00', 'updated_at' => now(),
         ], $overrides));
     }

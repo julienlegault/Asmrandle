@@ -564,7 +564,11 @@ async function loadCards(type) {
     const game = await api(selectedDate ? '/games/preview' : '/games', {
       method: 'POST',
       body: JSON.stringify(
-        selectedDate ? { date: selectedDate } : { mode: type === 'daily' ? 'daily' : 'practice' }
+        selectedDate
+          ? { date: selectedDate }
+          : type === 'daily'
+            ? { mode: 'daily', hardMode }
+            : { mode: 'practice' }
       ),
     });
     if (game.date !== (selectedDate || dateStr))
@@ -577,6 +581,28 @@ async function loadCards(type) {
     if (type === 'daily') {
       gameType = 1;
       perfectScoreEmojis = game.perfectScoreEmojis;
+      // Server-created run used to track abandonment; null when today's run is already completed.
+      if (!previewDate && game.submissionId) submissionId = game.submissionId;
+
+      // Resume today's unfinished run: restore the saved picks and keep the original start time and hard mode.
+      if (!previewDate && game.answers.length > 0) {
+        hardMode = game.hardMode;
+        resultArray = game.answers.slice();
+        correctCount = resultArray.filter(Boolean).length;
+        currentPair = resultArray.length;
+        resultToCopy = resultArray.map((isCorrect) => (isCorrect ? '🟩' : '🟥')).join('');
+        await fetchAllCardData();
+        for (let i = 0; i < 10; i++) {
+          const dot = document.createElement('div');
+          dot.className = 'dot';
+          if (i < currentPair) dot.style.background = resultArray[i] ? '#63a452' : '#af1b02';
+          scoreboard.appendChild(dot);
+        }
+        // Count the time away from the original start so resumed runs match the server's elapsed time.
+        gameStartTime = performance.now() - (Date.now() - Date.parse(gameStartedAt));
+        showNextPair();
+        return;
+      }
 
       // Try to retrieve today's result with device-based lookup first
       let todayResult = previewDate ? null : await getTodayResult();
@@ -902,6 +928,13 @@ async function handleChoice(chosen, other, div) {
   }
 
   currentPair++;
+  // Progress is best-effort; the final result is still saved on submit.
+  if (gameType === 1 && submissionId && !previewDate && currentPair < 10) {
+    api(`/results/${submissionId}/rounds`, {
+      method: 'POST',
+      body: JSON.stringify({ answers: resultArray.slice(0, currentPair) }),
+    }).catch(() => {});
+  }
   document.getElementById('reveal-status').textContent =
     `Round ${currentPair} of 10: ${correct ? 'correct' : 'incorrect'}. ${correctCount} correct so far.`;
   if (currentPair === 10) {

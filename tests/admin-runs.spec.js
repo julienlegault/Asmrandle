@@ -60,7 +60,7 @@ function renderDashboard(query = '', page = 'seeded', setup = '') {
                 'first_ten' => $offset === -1, 'score_copied' => true,
                 'duration_ms' => $offset === -1 ? 42000 : 65000,
                 'answers' => json_encode(array_merge([$offset === -1], array_fill(0, 9, true))),
-                'created_at' => now(), 'updated_at' => now(),
+                'completed_at' => now(), 'created_at' => now(), 'updated_at' => now(),
             ]);
         }
         $page = $argv[2] ?? 'seeded';
@@ -230,7 +230,7 @@ const insightsSetup = `
             'submission_id' => (string) Illuminate\\Support\\Str::uuid(), 'device_id' => $device,
             'date' => $date, 'hard_mode' => $hard, 'score' => $score,
             'answers' => json_encode(array_fill(0, 10, true)), 'duration_ms' => $duration,
-            'created_at' => $date.' 12:00:00', 'updated_at' => $date.' 12:00:00',
+            'completed_at' => $date.' 12:00:00', 'created_at' => $date.' 12:00:00', 'updated_at' => $date.' 12:00:00',
         ]);
     }
 `;

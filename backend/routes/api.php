@@ -13,6 +13,7 @@ Route::middleware('throttle:120,1')->group(function () {
     Route::get('/community', [ResultsController::class, 'community']);
     Route::post('/results', [ResultsController::class, 'store']);
     Route::post('/results/{submissionId}/mark-copied', [ResultsController::class, 'markCopied']);
+    Route::post('/results/{submissionId}/rounds', [ResultsController::class, 'progress']);
     Route::get('/results/history', [ResultsController::class, 'history']);
     Route::get('/results/today', [ResultsController::class, 'today']);
     Route::post('/results/lookup', [ResultsController::class, 'lookup']);

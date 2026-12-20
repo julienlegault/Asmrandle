@@ -43,8 +43,8 @@ class GameInsightsService
     {
         $to = $gameDate;
         $from ??= $this->windowStart($gameDate, self::WINDOW_DAYS);
-        $results = DB::table('game_results')->whereBetween('date', [$from, $to])
-            ->get(['device_id', 'date', 'hard_mode', 'score', 'duration_ms', 'created_at']);
+        $results = DB::table('game_results')->whereNotNull('completed_at')->whereBetween('date', [$from, $to])
+            ->get(['device_id', 'date', 'hard_mode', 'score', 'duration_ms', 'completed_at']);
 
         $days = $this->days($from, $to);
         $activeByDate = $this->activeByDate($results);
@@ -69,7 +69,7 @@ class GameInsightsService
     {
         $from = $this->windowStart($gameDate, $days);
         $window = $this->days($from, $gameDate);
-        $results = DB::table('game_results')->whereBetween('date', [$from, $gameDate])->get(['device_id', 'date']);
+        $results = DB::table('game_results')->whereNotNull('completed_at')->whereBetween('date', [$from, $gameDate])->get(['device_id', 'date']);
 
         return $this->dailyActivity($window, $this->activeByDate($results), $this->firstSeen());
     }
@@ -103,7 +103,7 @@ class GameInsightsService
 
     private function firstSeen()
     {
-        return DB::table('game_results')->whereNotNull('device_id')->groupBy('device_id')
+        return DB::table('game_results')->whereNotNull('completed_at')->whereNotNull('device_id')->groupBy('device_id')
             ->selectRaw('device_id, MIN(date) AS first_date')->pluck('first_date', 'device_id');
     }
 
@@ -175,7 +175,7 @@ class GameInsightsService
         foreach ($this->days($from, $to) as $day) {
             $weekdayDays[Carbon::parse($day, 'UTC')->dayOfWeekIso - 1]++;
         }
-        $timestamps = $results->pluck('created_at')->all();
+        $timestamps = $results->pluck('completed_at')->all();
         $practice = DB::table('practice_plays')
             ->where('created_at', '>=', Carbon::parse($from, 'UTC')->addHours(6))
             ->where('created_at', '<', Carbon::parse($to, 'UTC')->addDays(1)->addHours(6))

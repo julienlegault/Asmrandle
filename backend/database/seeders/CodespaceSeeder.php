@@ -152,6 +152,8 @@ class CodespaceSeeder extends Seeder
                     'answers' => json_encode($answers, JSON_THROW_ON_ERROR),
                     'started_at' => $startedAt,
                     'duration_ms' => $durationSeconds * 1000,
+                    'completed_at' => $timestamp,
+                    'rounds_completed' => 10,
                     'created_at' => $timestamp,
                     'updated_at' => $timestamp,
                 ];
