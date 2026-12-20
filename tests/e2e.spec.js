@@ -474,7 +474,9 @@ test.describe('Asmrandle E2E Tests', () => {
       route.fulfill({ json: { fastModeAvailable: false, logo: 'standard' } })
     );
     await page.route('**/api/games', (route) =>
-      route.fulfill({ json: { id: date, date, logo: 'pride', perfectScoreEmojis: null } })
+      route.fulfill({
+        json: { id: date, date, logo: 'pride', perfectScoreEmojis: null, answers: [] },
+      })
     );
     await page.route('**/api/games/*/rounds/*', (route) =>
       route.fulfill({
@@ -529,7 +531,9 @@ test.describe('Asmrandle E2E Tests', () => {
     const pattern = '🟧🟨🟩🟦🟪🟪🟦🟩🟨🟧';
     const date = new Date(Date.now() - 6 * 60 * 60 * 1000).toISOString().slice(0, 10);
     await page.route('**/api/games', (route) =>
-      route.fulfill({ json: { id: date, date, logo: 'standard', perfectScoreEmojis: pattern } })
+      route.fulfill({
+        json: { id: date, date, logo: 'standard', perfectScoreEmojis: pattern, answers: [] },
+      })
     );
     await page.route('**/api/games/*/rounds/*', (route) =>
       route.fulfill({
@@ -670,7 +674,7 @@ test.describe('Asmrandle E2E Tests', () => {
       );
       await page.route('**/api/games', (route) =>
         route.fulfill({
-          json: { id: mode === 'daily' ? date : 'practice', date, logo: 'standard' },
+          json: { id: mode === 'daily' ? date : 'practice', date, logo: 'standard', answers: [] },
         })
       );
       await page.route('**/api/results/today', (route) => route.fulfill({ status: 404 }));
@@ -999,7 +1003,7 @@ test.describe('Asmrandle E2E Tests', () => {
       if (pathname === '/api/config')
         return route.fulfill({ json: { fastModeAvailable: true, logo: 'standard' } });
       if (pathname === '/api/games')
-        return route.fulfill({ json: { id: date, date, logo: 'standard' } });
+        return route.fulfill({ json: { id: date, date, logo: 'standard', answers: [] } });
       if (pathname === '/api/results/today')
         return route.fulfill({
           json: {

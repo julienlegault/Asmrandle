@@ -64,7 +64,7 @@ class AdminDashboardService
     {
         $start = Carbon::parse($date, 'UTC')->addHours(6);
         $end = $start->copy()->addDay();
-        $results = DB::table('game_results')->where('date', $date)->get();
+        $results = DB::table('game_results')->whereNotNull('completed_at')->where('date', $date)->get();
 
         $practiceToday = DB::table('practice_plays')->where('created_at', '>=', $start)
             ->where('created_at', '<', $end)->count();
@@ -78,15 +78,22 @@ class AdminDashboardService
         $statsTo = $ranges['stats_to'] ?? $gameDate;
         $insightsFrom = $ranges['insights_from'] ?? $presetStarts[30];
         $insightsTo = $ranges['insights_to'] ?? $gameDate;
-        $rangeResults = DB::table('game_results')->whereBetween('date', [$statsFrom, $statsTo]);
+        $rangeResults = DB::table('game_results')->whereNotNull('completed_at')->whereBetween('date', [$statsFrom, $statsTo]);
         $rangePractice = DB::table('practice_plays')
             ->where('created_at', '>=', Carbon::parse($statsFrom, 'UTC')->addHours(6))
             ->where('created_at', '<', Carbon::parse($statsTo, 'UTC')->addDay()->addHours(6));
         $totalGames = (clone $rangeResults)->count() + (clone $rangePractice)->count();
         $totalScoresShared = (clone $rangeResults)->where('score_copied', true)->count();
+        $totalAbandoned = DB::table('game_results')->whereNull('completed_at')->whereBetween('date', [$statsFrom, $statsTo])->count();
+        $abandonedToday = DB::table('game_results')->whereNull('completed_at')->where('date', $date)->get();
+        // rounds_completed N means the player quit during round N + 1.
+        $abandonedByRound = array_fill(0, 10, 0);
+        foreach ($abandonedToday as $run) {
+            $abandonedByRound[min((int) $run->rounds_completed, 9)]++;
+        }
         $allTimeDurations = $this->statistics->getDurationStats(clone $rangeResults, clone $rangePractice);
         $dailyDurations = $this->statistics->getDurationStats(
-            DB::table('game_results')->where('date', $date),
+            DB::table('game_results')->whereNotNull('completed_at')->where('date', $date),
             DB::table('practice_plays')->where('created_at', '>=', $start)->where('created_at', '<', $end),
         );
         $challenge = DB::table('daily_challenges')->where('date', $date)->first();
@@ -125,7 +132,9 @@ class AdminDashboardService
         return compact(
             'results', 'practiceToday', 'totalGames', 'totalScoresShared', 'allTimeDurations', 'dailyDurations',
             'cards', 'counts', 'correct', 'modeTotals', 'hardestQuestion', 'scoresShared', 'firstTenCopied',
+            'totalAbandoned', 'abandonedByRound',
         ) + [
+            'abandonedToday' => count($abandonedToday),
             'perfectScoreStats' => $this->statistics->getPerfectScoreStats($statsTo, $statsFrom),
             'dailyPlaysPerDay' => $this->statistics->getDailyPlaysPerDayAverage($statsTo, $statsFrom),
             'allTimeAverageScore' => $this->statistics->getAllTimeAverageScore($statsFrom, $statsTo),

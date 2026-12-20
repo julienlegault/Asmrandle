@@ -222,6 +222,7 @@ class GameApiTest extends TestCase
                 'first_ten' => false,
                 'answers' => json_encode(array_fill(0, 10, false), JSON_THROW_ON_ERROR),
                 'duration_ms' => $duration,
+                'completed_at' => $createdAt,
                 'created_at' => $createdAt,
                 'updated_at' => $createdAt,
             ]);
@@ -256,6 +257,7 @@ class GameApiTest extends TestCase
             'score' => 7,
             'first_ten' => false,
             'answers' => json_encode(array_fill(0, 10, false), JSON_THROW_ON_ERROR),
+            'completed_at' => now(),
             'created_at' => now(),
             'updated_at' => now(),
         ]);
@@ -683,5 +685,80 @@ class GameApiTest extends TestCase
         $this->getJson('/api/results/today')->assertOk()->assertJsonPath('scoreCopied', true)
             ->assertJsonMissingPath('firstTenCopied');
         $this->postJson('/api/results/'.Str::uuid().'/mark-copied')->assertNotFound();
+    }
+
+    public function test_daily_start_reuses_the_incomplete_run_and_completion_updates_it(): void
+    {
+        $deviceId = (string) Str::uuid();
+        $start = $this->withHeader('X-Device-ID', $deviceId)->postJson('/api/games', ['mode' => 'daily', 'hardMode' => true])
+            ->assertOk()->json();
+        $submissionId = $start['submissionId'];
+        $this->assertNotNull($submissionId);
+        $this->withHeader('X-Device-ID', $deviceId)->postJson('/api/games', ['mode' => 'daily', 'hardMode' => true])
+            ->assertJsonPath('submissionId', $submissionId);
+        $this->assertSame(1, DB::table('game_results')->count());
+        $this->assertNull(DB::table('game_results')->value('completed_at'));
+
+        $this->withHeader('X-Device-ID', $deviceId)->postJson("/api/results/{$submissionId}/rounds", ['answers' => [true, false, true]])->assertOk()->assertJsonPath('success', true);
+        $this->withHeader('X-Device-ID', $deviceId)->postJson("/api/results/{$submissionId}/rounds", ['answers' => [true, false]])->assertOk()->assertJsonPath('success', false);
+        $this->assertSame(3, DB::table('game_results')->value('rounds_completed'));
+
+        $this->withHeader('X-Device-ID', $deviceId)->postJson('/api/results', $this->getTestResultData([
+            'hardMode' => true,
+            'submissionId' => $submissionId,
+            'answers' => array_fill(0, 10, true),
+        ]))->assertOk();
+        $this->assertSame(1, DB::table('game_results')->count());
+        $this->assertNotNull(DB::table('game_results')->value('completed_at'));
+
+        $this->withHeader('X-Device-ID', $deviceId)->postJson('/api/games', ['mode' => 'daily'])
+            ->assertJsonPath('submissionId', null);
+    }
+
+    public function test_incomplete_runs_are_excluded_from_score_history(): void
+    {
+        $deviceId = (string) Str::uuid();
+        $this->withHeader('X-Device-ID', $deviceId)->postJson('/api/games', ['mode' => 'daily'])->assertOk();
+        $this->withHeader('X-Device-ID', $deviceId)->getJson('/api/results/history')->assertOk()
+            ->assertJsonCount(0, 'results');
+    }
+
+    public function test_round_progress_is_device_scoped(): void
+    {
+        $owner = (string) Str::uuid();
+        $submissionId = $this->withHeader('X-Device-ID', $owner)->postJson('/api/games', ['mode' => 'daily'])->json('submissionId');
+        $this->withHeader('X-Device-ID', (string) Str::uuid())->postJson("/api/results/{$submissionId}/rounds", ['answers' => [true, true, true, true, true]])
+            ->assertOk()->assertJsonPath('success', false);
+        $this->assertSame(0, DB::table('game_results')->value('rounds_completed'));
+    }
+
+    public function test_resuming_a_daily_run_keeps_its_start_time_hard_mode_and_picks(): void
+    {
+        $deviceId = (string) Str::uuid();
+        $first = $this->withHeader('X-Device-ID', $deviceId)->postJson('/api/games', ['mode' => 'daily', 'hardMode' => true])->assertOk()->json();
+        $this->withHeader('X-Device-ID', $deviceId)->postJson("/api/results/{$first['submissionId']}/rounds", ['answers' => [true, false]])->assertOk();
+
+        $resumed = $this->withHeader('X-Device-ID', $deviceId)->postJson('/api/games', ['mode' => 'daily', 'hardMode' => false])
+            ->assertOk()->json();
+
+        $this->assertSame($first['submissionId'], $resumed['submissionId']);
+        $this->assertSame($first['startedAt'], $resumed['startedAt']);
+        $this->assertTrue($resumed['hardMode']);
+        $this->assertSame([true, false], $resumed['answers']);
+        $this->assertSame(1, DB::table('game_results')->count());
+    }
+
+    public function test_completed_daily_run_is_not_resumed(): void
+    {
+        $deviceId = (string) Str::uuid();
+        $submissionId = $this->withHeader('X-Device-ID', $deviceId)->postJson('/api/games', ['mode' => 'daily'])->json('submissionId');
+        $this->withHeader('X-Device-ID', $deviceId)->postJson('/api/results', $this->getTestResultData([
+            'submissionId' => $submissionId,
+            'answers' => array_fill(0, 10, true),
+        ]))->assertOk();
+
+        $this->withHeader('X-Device-ID', $deviceId)->postJson('/api/games', ['mode' => 'daily'])
+            ->assertJsonPath('submissionId', null)
+            ->assertJsonPath('answers', []);
     }
 }

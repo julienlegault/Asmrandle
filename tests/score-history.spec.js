@@ -21,6 +21,7 @@ test.beforeEach(async ({ page }) => {
           date,
           logo: 'standard',
           startedAt: new Date().toISOString(),
+          answers: [],
         },
       });
     if (requestUrl.pathname === '/api/results/today')

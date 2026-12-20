@@ -41,6 +41,7 @@ class StatisticsService
     public function getPerfectScoreStats(string $date, string $from): array
     {
         $stats = DB::table('game_results')
+            ->whereNotNull('completed_at')
             ->whereBetween('date', [$from, $date])
             ->selectRaw('COUNT(DISTINCT date) as total_days')
             ->selectRaw('COUNT(DISTINCT CASE WHEN score = 10 THEN date END) as days_with_perfects')
@@ -66,6 +67,7 @@ class StatisticsService
     public function getDailyPlaysPerDayAverage(string $date, string $from): float
     {
         $stats = DB::table('game_results')
+            ->whereNotNull('completed_at')
             ->whereBetween('date', [$from, $date])
             ->selectRaw('COUNT(*) as total_plays')
             ->selectRaw('COUNT(DISTINCT date) as total_days')
@@ -84,6 +86,7 @@ class StatisticsService
     public function getAllTimeAverageScore(string $from, string $to): float
     {
         $result = DB::table('game_results')
+            ->whereNotNull('completed_at')
             ->whereBetween('date', [$from, $to])
             ->selectRaw('AVG(score) as average')->first();
 
@@ -101,6 +104,7 @@ class StatisticsService
         $windowEnd = Carbon::parse($lastDate, 'UTC')->addDay()->addHours(6);
 
         $resultRows = DB::table('game_results')
+            ->whereNotNull('completed_at')
             ->whereBetween('date', [$firstDate, $lastDate])
             ->groupBy('date')
             ->select('date')
@@ -111,6 +115,15 @@ class StatisticsService
             ->selectRaw('AVG(score) as avg_score')
             ->selectRaw('COUNT(duration_ms) as duration_count, SUM(duration_ms) as duration_total, MIN(duration_ms) as fastest')
             ->selectRaw('SUM(CASE WHEN duration_ms < 60000 THEN 1 ELSE 0 END) as speedy')
+            ->get()
+            ->keyBy('date');
+
+        $abandonedRows = DB::table('game_results')
+            ->whereNull('completed_at')
+            ->whereBetween('date', [$firstDate, $lastDate])
+            ->groupBy('date')
+            ->select('date')
+            ->selectRaw('COUNT(*) as abandoned')
             ->get()
             ->keyBy('date');
 
@@ -132,6 +145,7 @@ class StatisticsService
             $date = $endDate->copy()->subDays($offset)->toDateString();
             $results = $resultRows->get($date);
             $practice = $practiceRows->get($date);
+            $abandoned = $abandonedRows->get($date);
 
             $durationCount = (int) ($results->duration_count ?? 0) + (int) ($practice->duration_count ?? 0);
             $durationTotal = (int) ($results->duration_total ?? 0) + (int) ($practice->duration_total ?? 0);
@@ -143,6 +157,7 @@ class StatisticsService
             $value = match ($metric) {
                 'games' => (int) ($results->plays ?? 0) + (int) ($practice->plays ?? 0),
                 'dailyPlays' => (int) ($results->plays ?? 0),
+                'abandoned' => (int) ($abandoned->abandoned ?? 0),
                 'shares' => (int) ($results->shares ?? 0),
                 'perfects' => (int) ($results->perfects ?? 0),
                 'speedy' => (int) ($results->speedy ?? 0) + (int) ($practice->speedy ?? 0),

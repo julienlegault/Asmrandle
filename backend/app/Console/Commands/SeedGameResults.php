@@ -59,6 +59,8 @@ class SeedGameResults extends Command
                 'first_ten' => $firstTen,
                 'score_copied' => $scoreCopied,
                 'answers' => json_encode($answers, JSON_THROW_ON_ERROR),
+                'completed_at' => $randomDate,
+                'rounds_completed' => 10,
                 'created_at' => $randomDate,
                 'updated_at' => $randomDate,
             ];

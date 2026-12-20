@@ -87,6 +87,10 @@
                 <div class="stat-label">Average score</div>
                 <strong>{{ number_format($allTimeAverageScore, 2) }}</strong>
             </div>
+            <div class="stat" data-metric="abandoned" data-label="Abandoned runs">
+                <div class="stat-label">Abandoned runs</div>
+                <strong>{{ number_format($totalAbandoned) }}</strong>
+            </div>
         </div>
     </div>
     
@@ -115,7 +119,29 @@
                 <div class="stat"><div class="stat-label">Fastest Run</div><strong class="duration-value">{{ $dailyDurations['fastest'] === null ? '—' : number_format($dailyDurations['fastest'] / 1000, 1).' s' }}</strong></div>
                 <div class="stat"><div class="stat-label">Average Run Duration</div><strong class="duration-value">{{ $dailyDurations['average'] === null ? '—' : number_format($dailyDurations['average'] / 1000, 1).' s' }}</strong></div>
                 <button type="button" class="stat" data-detail-dialog="daily-run-dialog" aria-haspopup="dialog" aria-controls="daily-run-dialog"><span class="stat-label">Hardest Question</span><strong class="duration-value">{{ $hardestQuestion === null ? '—' : $hardestQuestion['number'].': '.number_format($hardestQuestion['percentage'], 1).'%' }}</strong></button>
+                <button type="button" class="stat" data-detail-dialog="daily-abandoned-dialog" aria-haspopup="dialog" aria-controls="daily-abandoned-dialog"><span class="stat-label">Abandoned runs</span><strong>{{ number_format($abandonedToday) }}</strong></button>
             </div>
+            <dialog id="daily-abandoned-dialog" class="detail-dialog daily-score-dialog" aria-labelledby="daily-abandoned-title">
+            <button type="button" class="stat-graph-modal-close" data-close-detail-dialog aria-label="Close">×</button>
+            <h2 id="daily-abandoned-title">Abandoned runs — {{ $date }}</h2>
+            @php
+                $maxAbandoned = max(1, max($abandonedByRound));
+            @endphp
+            <div class="chart" role="img" aria-label="Abandoned runs by round: {{ collect($abandonedByRound)->map(fn ($count, $index) => 'Round '.($index + 1).': '.$count)->implode('; ') }}">
+                @foreach ($abandonedByRound as $index => $count)
+                    <div class="bar-group">
+                        <div class="bars">
+                            <div class="bar combined" title="{{ $count }} abandoned in round {{ $index + 1 }}" style="height: {{ $count / $maxAbandoned * 100 }}%">
+                                @if ($count > 0)
+                                    <span class="bar-label">{{ $count }}</span>
+                                @endif
+                            </div>
+                        </div>
+                        <div>{{ $index + 1 }}</div>
+                    </div>
+                @endforeach
+            </div>
+            </dialog>
             <dialog id="daily-scores-dialog" class="detail-dialog daily-score-dialog" aria-labelledby="daily-scores-title">
             <button type="button" class="stat-graph-modal-close" data-close-detail-dialog aria-label="Close">×</button>
             <h2 id="daily-scores-title">Daily games — {{ $date }}</h2>

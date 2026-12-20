@@ -23,7 +23,7 @@ class AdminStatisticsController extends Controller
         $days = (int) $request->query('days', 30);
         $endDate = $games->gameDate();
 
-        $validMetrics = ['games', 'shares', 'speedy', 'fastest', 'avgDuration', 'perfects', 'dailyPlays', 'avgScore'];
+        $validMetrics = ['games', 'shares', 'speedy', 'fastest', 'avgDuration', 'perfects', 'dailyPlays', 'avgScore', 'abandoned'];
         $isDeviceMetric = array_key_exists($metric, self::DEVICE_METRICS);
         if (! $isDeviceMetric && ! in_array($metric, $validMetrics, true)) {
             return response()->json(['error' => 'Invalid parameters'], 400);
