@@ -39,9 +39,26 @@ header h1 + p {
   margin: 0.5rem 0 0 0;
 }
 button {
-  padding: 0.6rem 1rem;
+  padding: 10px 20px;
   cursor: pointer;
   font: inherit;
+  border: none;
+  border-radius: 5px;
+  color: white;
+  background-color: #63a452;
+  touch-action: manipulation;
+  transition: background-color 0.3s;
+}
+button:hover {
+  background-color: #75c760;
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+button:focus-visible {
+  outline: 2px solid #a9caff;
+  outline-offset: 2px;
 }
 header form {
   flex-shrink: 0;
@@ -242,6 +259,7 @@ button.stat .stat-label {
 }
 .stat-graph-modal-close:hover {
   color: #aaa;
+  background: none;
 }
 .detail-dialog {
   position: fixed;
@@ -364,6 +382,9 @@ button.stat .stat-label {
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: 1rem;
 }
+#daily-run-dialog .pairs {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+}
 .pair {
   border: 1px solid #555a70;
   border-radius: 0.5rem;
@@ -375,12 +396,16 @@ button.stat .stat-label {
 }
 .card {
   position: relative;
-  width: 85px;
+  width: 110px;
+  max-width: calc((100% - 0.5rem) / 2);
   padding: 0;
   border: 0;
   background: transparent;
   color: white;
   touch-action: manipulation;
+}
+.card:hover {
+  background: transparent;
 }
 .card > img {
   display: block;
@@ -432,17 +457,35 @@ input {
   padding: 0.4rem;
 }
 .seeded-form label {
-  display: block;
-  margin: 0.5rem 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  color: #c3c6d1;
+  font-size: 0.9rem;
 }
-.seeded-form input[type='text'] {
-  width: min(100%, 32rem);
+.seeded-form input:not([type='hidden']),
+.seeded-form select {
+  width: 100%;
+  min-width: 0;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid #70758c;
+  border-radius: 0.4rem;
+  background: #1a1d26;
+  color: #f4f4f6;
+  font: inherit;
+  color-scheme: dark;
+}
+.seeded-form input:focus-visible,
+.seeded-form select:focus-visible {
+  outline: 2px solid #a9caff;
+  outline-offset: 2px;
 }
 .seeded-picker {
   display: flex;
   align-items: end;
-  gap: 0.5rem;
+  gap: 0.75rem;
   flex-wrap: wrap;
+  margin-bottom: 0.75rem;
 }
 .seeded-picker label {
   flex: 1 1 15rem;
@@ -559,6 +602,10 @@ input {
   gap: 0.25rem;
   padding: 0.25rem;
   font-size: 0.8rem;
+  background: #1a1d26;
+}
+.printing-option:hover {
+  background: #3a3f4f;
 }
 .printing-option img {
   width: 100%;
@@ -805,18 +852,14 @@ a {
 
 /* Top controls for schedule-run */
 .schedule-run-top {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
   gap: 1rem;
-  align-items: end;
-  flex-wrap: wrap;
+  padding: 1rem;
+  background: #1a1d26;
+  border: 1px solid #555a70;
+  border-radius: 0.5rem;
   margin-bottom: 1.5rem;
-}
-.schedule-run-top label {
-  flex: 1 1 10rem;
-}
-.schedule-run-top input,
-.schedule-run-top select {
-  width: 100%;
 }
 
 /* Side menu */
@@ -846,10 +889,6 @@ a {
   background: #343a4f;
   font-weight: 600;
 }
-.admin-menu-toggle {
-  display: none;
-  margin-bottom: 1rem;
-}
 .admin-content {
   flex: 1;
   min-width: 0;
@@ -858,16 +897,12 @@ a {
   .admin-layout {
     flex-direction: column;
   }
-  .admin-menu-toggle {
-    display: inline-block;
-  }
   .admin-nav {
-    display: none;
     width: 100%;
     position: static;
   }
-  .admin-nav.open {
-    display: flex;
+  .admin-content {
+    width: 100%;
   }
 }
 
