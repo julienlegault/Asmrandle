@@ -1,10 +1,3 @@
-const adminMenuToggle = document.querySelector('.admin-menu-toggle');
-const adminNav = document.getElementById('admin-nav');
-adminMenuToggle.addEventListener('click', () => {
-  const open = adminNav.classList.toggle('open');
-  adminMenuToggle.setAttribute('aria-expanded', String(open));
-});
-
 function bindCardPreviews() {
   document.querySelectorAll('.daily-content .card').forEach((card) => {
     let timer;

@@ -16,7 +16,6 @@
     </header>
     
     <div class="admin-layout">
-    <button type="button" class="admin-menu-toggle" aria-expanded="false" aria-controls="admin-nav">Menu</button>
     <nav class="admin-nav" id="admin-nav">
         <a href="{{ route('admin.dashboard', absolute: false) }}" class="{{ $page === 'stats' ? 'active' : '' }}">Stats</a>
         <a href="{{ route('admin.seeded-runs', absolute: false) }}" class="{{ $page === 'seeded' ? 'active' : '' }}">Seeded runs</a>

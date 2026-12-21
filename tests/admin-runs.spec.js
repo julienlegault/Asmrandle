@@ -190,6 +190,43 @@ test('desktop admin pages use the screen and stats graphs retain a clickable bac
   await expect(overlay).toBeHidden();
 });
 
+test('admin navigation and seeded controls remain usable on small screens', async ({ page }) => {
+  const statsHtml = renderDashboard('', 'stats');
+  const seededHtml = renderDashboard();
+  await page.route('http://admin.test/admin', (route) =>
+    route.fulfill({ contentType: 'text/html', body: statsHtml })
+  );
+  await page.route('http://admin.test/admin/seeded-runs', (route) =>
+    route.fulfill({ contentType: 'text/html', body: seededHtml })
+  );
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto('http://admin.test/admin');
+  const nav = page.getByRole('navigation');
+  await expect(nav.getByRole('link', { name: 'Stats' })).toBeVisible();
+  await expect(nav.getByRole('link', { name: 'Seeded runs' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Menu' })).toHaveCount(0);
+  expect((await nav.boundingBox()).y).toBeLessThan(
+    (await page.locator('.admin-content').boundingBox()).y
+  );
+  await nav.getByRole('link', { name: 'Seeded runs' }).click();
+  await expect(nav.getByRole('link', { name: 'Seeded runs' })).toHaveClass('active');
+
+  const editor = page.locator('#seeded-editor');
+  const fields = editor.locator('.schedule-run-top input, .schedule-run-top select');
+  await expect(fields).toHaveCount(4);
+  for (const field of await fields.all()) {
+    const box = await field.boundingBox();
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(360);
+    await expect(field).toHaveCSS('background-color', 'rgb(26, 29, 38)');
+  }
+  await expect(editor.getByRole('button', { name: 'Fill missing' })).toHaveCSS(
+    'background-color',
+    'rgb(99, 164, 82)'
+  );
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+});
+
 test('clickable stat cards have a visual cue on desktop and mobile', async ({ page }) => {
   const html = renderDashboard('', 'stats');
   await page.route('http://admin.test/admin', (route) =>
@@ -920,6 +957,15 @@ for (const width of [360, 1600]) {
     await hardest.click();
     const emptyRun = page.getByRole('dialog', { name: `Daily Run — ${today}` });
     await expect(emptyRun.locator('.pair').first().locator('.combined')).toHaveText('N/A');
+    const pair = emptyRun.locator('.pair').first();
+    const cards = pair.locator('.card');
+    await expect(cards).toHaveCount(2);
+    const pairBox = await pair.boundingBox();
+    for (const card of await cards.all()) {
+      const box = await card.boundingBox();
+      expect(box.width).toBeGreaterThan(85);
+      expect(box.x + box.width).toBeLessThanOrEqual(pairBox.x + pairBox.width);
+    }
     await emptyRun.getByRole('button', { name: 'Close' }).click();
 
     await page.locator('#date-selector').fill(previousDate);
