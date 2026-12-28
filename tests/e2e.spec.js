@@ -66,9 +66,33 @@ test.describe('Asmrandle E2E Tests', () => {
   });
 
   test('A card image that fails to load shows the card name instead', async ({ page }) => {
-    await page.route('**/{api.scryfall.com,cards.scryfall.io}/**', (route) =>
-      route.fulfill({ status: 404 })
+    await page.route('**/api/games/*/rounds/*', (route) =>
+      route.fulfill({
+        json: {
+          cards: [
+            {
+              name: 'first-card',
+              popularity: 80,
+              img: '/images/missing-one.png',
+              artImg: '',
+              flavorText: '',
+            },
+            {
+              name: 'second-card',
+              popularity: 20,
+              img: '/images/missing-two.png',
+              artImg: '',
+              flavorText: '',
+            },
+          ],
+        },
+      })
     );
+    await page.route('**/images/missing-*.png', (route) => route.fulfill({ status: 404 }));
+    await page.goto(BASE_URL);
+    await page.click('#play-random');
+    await expect(page.locator('.card .card-fallback')).toHaveText(['First Card', 'Second Card']);
+    await expect(page.locator('.card img')).toHaveCount(0);
   });
 
   test('Each choice is announced to screen readers', async ({ page }) => {

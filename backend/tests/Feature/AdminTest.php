@@ -186,15 +186,11 @@ class AdminTest extends TestCase
         $response->assertViewHas('allTimeAverageScore', 9.625);
 
         // Check displayed text
-        $response->assertSee('First 10 copied');
-        $response->assertSee('Scores Shared');
-        $response->assertSee('Days with no perfect 10s');
-        $response->assertSee('1');
-        $response->assertSee('50.0');
-        $response->assertSee('Daily plays per day');
-        $response->assertSee('4.0');
-        $response->assertSee('Average score');
-        $response->assertSee('9.63');
+        $html = preg_replace('/\s+/', ' ', $response->getContent());
+        $this->assertStringContainsString('<div class="stat-label">Days with no perfect 10s</div> <strong>1/2 <span class="muted">(50.0%)</span></strong>', $html);
+        $this->assertStringContainsString('<div class="stat-label">Daily plays per day</div> <strong>4.0</strong>', $html);
+        $this->assertStringContainsString('<div class="stat-label">Average score</div> <strong>9.63</strong>', $html);
+        $this->assertStringContainsString('<div class="stat-label">Scores Shared</div> <strong>3</strong>', $html);
 
         $this->withSession($session)->get('/admin?date=2026-03-18')->assertOk()
             ->assertViewHas('firstTenCopied', false)->assertViewHas('scoresShared', 1)
