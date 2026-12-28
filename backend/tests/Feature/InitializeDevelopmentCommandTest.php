@@ -6,7 +6,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
-class DevelopmentSeederTest extends TestCase
+class InitializeDevelopmentCommandTest extends TestCase
 {
     use RefreshDatabase;
 

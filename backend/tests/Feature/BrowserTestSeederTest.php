@@ -9,7 +9,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
-class CodespaceSeederTest extends TestCase
+class BrowserTestSeederTest extends TestCase
 {
     use RefreshDatabase;
 
