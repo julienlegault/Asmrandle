@@ -455,6 +455,7 @@
 <script src="/assets/seeded-editor.js"></script>
 @endif
 <script src="/assets/admin.js"></script>
+<script src="/assets/top-player.js"></script>
 <script src="/assets/stat-graph.js"></script>
 </body>
 </html>

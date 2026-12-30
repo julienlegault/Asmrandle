@@ -124,4 +124,59 @@ class GameInsightsServiceTest extends TestCase
             'created_at' => '2026-03-19 12:00:00', 'updated_at' => now(),
         ], $overrides));
     }
+
+    public function test_top_players_rank_by_days_then_games_within_range_with_daily_average_scores(): void
+    {
+        Carbon::setTestNow('2026-03-20 12:00:00 UTC');
+        $this->insertResult(['device_id' => 'dev-11111', 'date' => '2026-03-18', 'score' => 10]);
+        $this->insertResult(['device_id' => 'dev-11111', 'date' => '2026-03-19', 'score' => 4]);
+        $this->insertResult(['device_id' => 'dev-11111', 'date' => '2026-03-19', 'score' => 7]);
+        $this->insertResult(['device_id' => 'dev-22222', 'date' => '2026-03-18', 'score' => 2]);
+        $this->insertResult(['device_id' => 'dev-22222', 'date' => '2026-03-19', 'score' => 3]);
+        $this->insertResult(['device_id' => 'dev-22222', 'date' => '2026-03-19', 'score' => 3]);
+        $this->insertResult(['device_id' => 'dev-22222', 'date' => '2026-03-19', 'score' => 3]);
+        $this->insertResult(['device_id' => 'dev-33333', 'date' => '2026-03-16', 'score' => 1]);
+        $this->insertResult(['device_id' => 'dev-33333', 'date' => '2026-03-17', 'score' => 1]);
+        $this->insertResult(['device_id' => 'dev-33333', 'date' => '2026-03-18', 'score' => 1]);
+        $this->insertResult(['device_id' => 'dev-33333', 'date' => '2026-03-19', 'score' => 1]);
+        $this->insertResult(['device_id' => 'dev-44444', 'date' => '2026-03-01', 'score' => 10]);
+        $this->insertResult(['device_id' => null, 'date' => '2026-03-19', 'score' => 10]);
+
+        $top = app(GameInsightsService::class)->build('2026-03-20', '2026-03-16')['topPlayers'];
+
+        $players = $top['players'];
+        $this->assertSame(['2026-03-16', '2026-03-17', '2026-03-18', '2026-03-19', '2026-03-20'], $top['dates']);
+        $this->assertSame(['33333', '22222', '11111'], array_column($players, 'label'));
+        $this->assertSame([4, 2, 2], array_column($players, 'daysPlayed'));
+        $this->assertSame([4, 4, 3], array_column($players, 'games'));
+        $this->assertSame(['2026-03-18' => 2.0, '2026-03-19' => 3.0], $players[1]['scores']);
+        $this->assertSame(5.5, $players[2]['scores']['2026-03-19']);
+    }
+
+    public function test_top_player_days_are_marked_when_any_game_qualifies(): void
+    {
+        Carbon::setTestNow('2026-03-20 12:00:00 UTC');
+        $this->insertResult(['device_id' => 'dev-11111', 'date' => '2026-03-18', 'duration_ms' => 60000]);
+        $this->insertResult(['device_id' => 'dev-11111', 'date' => '2026-03-19', 'duration_ms' => 59999]);
+        $this->insertResult(['device_id' => 'dev-11111', 'date' => '2026-03-19', 'first_ten' => true]);
+        $this->insertResult(['device_id' => 'dev-11111', 'date' => '2026-03-19', 'score_copied' => true]);
+
+        $marks = app(GameInsightsService::class)->build('2026-03-20', '2026-03-18')['topPlayers']['players'][0]['marks'];
+
+        $this->assertSame(['speedy' => false, 'firstTen' => false, 'copied' => false], $marks['2026-03-18']);
+        $this->assertSame(['speedy' => true, 'firstTen' => true, 'copied' => true], $marks['2026-03-19']);
+    }
+
+    public function test_top_players_are_limited_to_ten_devices(): void
+    {
+        Carbon::setTestNow('2026-03-20 12:00:00 UTC');
+        for ($i = 1; $i <= 11; $i++) {
+            $this->insertResult(['device_id' => 'dev-'.str_pad((string) $i, 5, '0', STR_PAD_LEFT), 'date' => '2026-03-19', 'score' => $i % 10]);
+        }
+
+        $players = app(GameInsightsService::class)->build('2026-03-20', '2026-03-19')['topPlayers']['players'];
+
+        $this->assertCount(10, $players);
+        $this->assertSame(1, $players[0]['daysPlayed']);
+    }
 }

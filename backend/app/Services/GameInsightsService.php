@@ -15,6 +15,8 @@ class GameInsightsService
 
     private const SUSPICIOUS_ROWS = 20;
 
+    private const TOP_PLAYERS = 10;
+
     private const SPEED_BUCKETS = [
         ['label' => 'Under 33 s', 'max' => 33],
         ['label' => '33–40 s', 'max' => 41],
@@ -44,7 +46,7 @@ class GameInsightsService
         $to = $gameDate;
         $from ??= $this->windowStart($gameDate, self::WINDOW_DAYS);
         $results = DB::table('game_results')->whereNotNull('completed_at')->whereBetween('date', [$from, $to])
-            ->get(['device_id', 'date', 'hard_mode', 'score', 'duration_ms', 'completed_at']);
+            ->get(['device_id', 'date', 'hard_mode', 'score', 'duration_ms', 'completed_at', 'first_ten', 'score_copied']);
 
         $days = $this->days($from, $to);
         $activeByDate = $this->activeByDate($results);
@@ -59,6 +61,7 @@ class GameInsightsService
             'modes' => $this->modes($results),
             'speed' => $this->speed($results),
             'suspicious' => $this->suspicious($results),
+            'topPlayers' => $this->topPlayers($results, $days),
         ];
     }
 
@@ -239,6 +242,49 @@ class GameInsightsService
         }
 
         return ['buckets' => $buckets];
+    }
+
+    /**
+     * Top devices by distinct days played in the range, with each day's average score for charting.
+     */
+    private function topPlayers($results, array $days): array
+    {
+        $scoresByDevice = [];
+        $marksByDevice = [];
+        foreach ($results as $result) {
+            if ($result->device_id !== null) {
+                $scoresByDevice[$result->device_id][$result->date][] = (int) $result->score;
+
+                // A day is marked if any of its games qualifies.
+                $marks = $marksByDevice[$result->device_id][$result->date] ?? ['speedy' => false, 'firstTen' => false, 'copied' => false];
+                $marksByDevice[$result->device_id][$result->date] = [
+                    'speedy' => $marks['speedy'] || ($result->duration_ms !== null && $result->duration_ms < 60000),
+                    'firstTen' => $marks['firstTen'] || $result->first_ten,
+                    'copied' => $marks['copied'] || $result->score_copied,
+                ];
+            }
+        }
+
+        $players = [];
+        foreach ($scoresByDevice as $deviceId => $byDate) {
+            $scores = [];
+            $games = 0;
+            foreach ($byDate as $date => $dailyScores) {
+                $scores[$date] = round(array_sum($dailyScores) / count($dailyScores), 1);
+                $games += count($dailyScores);
+            }
+            $players[] = [
+                'label' => substr($deviceId, -5),
+                'daysPlayed' => count($byDate),
+                'games' => $games,
+                'scores' => $scores,
+                'marks' => $marksByDevice[$deviceId],
+            ];
+        }
+
+        usort($players, fn ($a, $b) => [$b['daysPlayed'], $b['games'], $a['label']] <=> [$a['daysPlayed'], $a['games'], $b['label']]);
+
+        return ['dates' => $days, 'players' => array_slice($players, 0, self::TOP_PLAYERS)];
     }
 
     private function suspicious($results): array
