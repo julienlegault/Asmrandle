@@ -75,8 +75,6 @@
     <dialog id="top-player-dialog" class="detail-dialog top-player-dialog" aria-labelledby="top-player-title">
         <button type="button" class="stat-graph-modal-close" data-close-detail-dialog aria-label="Close">×</button>
         <h2 id="top-player-title">Top players</h2>
-        <p class="muted">Days played and daily average scores from {{ $insights['from'] }} to {{ $insights['to'] }}. Players are identified by the last 5 characters of their device ID.</p>
-        <p class="muted">✨ First 10 of the day · 🏃🏻 Speedy (under 60 s) · ☑️ Score copied</p>
         @if ($topPlayers)
             <div class="top-player-layout" id="top-player" data-dates="{{ json_encode($insights['topPlayers']['dates'], JSON_THROW_ON_ERROR) }}" data-players="{{ json_encode($topPlayers, JSON_THROW_ON_ERROR) }}">
                 <ol class="top-player-list">
