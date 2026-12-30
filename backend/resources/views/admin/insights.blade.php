@@ -4,6 +4,7 @@
     $modes = $insights['modes'];
     $speed = $insights['speed']['buckets'];
     $suspicious = $insights['suspicious'];
+    $topPlayers = $insights['topPlayers']['players'];
     $weekdays = $insights['playTimes']['weekdays'];
     $peakWeekday = max(array_column($weekdays, 'average'));
     $bestDay = null;
@@ -47,6 +48,7 @@
         <div class="stat" data-metric="returningDevices" data-label="Returning devices per day"><div class="stat-label">Returning devices</div><strong>{{ $pct($players['returningRate']) }}</strong></div>
         <div class="stat"><div class="stat-label">Next-day retention</div><strong>{{ $pct($players['retention'][0]['rate']) }}</strong></div>
         <button type="button" class="stat" data-detail-dialog="engagement-dialog" aria-haspopup="dialog" aria-controls="engagement-dialog"><span class="stat-label">7-day retention</span><strong>{{ $pct($players['retention'][1]['rate']) }}</strong></button>
+        <button type="button" class="stat" data-detail-dialog="top-player-dialog" aria-haspopup="dialog" aria-controls="top-player-dialog"><span class="stat-label">Top Player</span><strong>{{ $topPlayers ? number_format($topPlayers[0]['daysPlayed']).' days' : '—' }}</strong></button>
         <button type="button" class="stat" data-detail-dialog="playtime-dialog" aria-haspopup="dialog" aria-controls="playtime-dialog"><span class="stat-label">Most Common Playtime</span><strong id="most-common-playtime" class="duration-value">—</strong></button>
         <button type="button" class="stat" data-detail-dialog="weekday-dialog" aria-haspopup="dialog" aria-controls="weekday-dialog"><span class="stat-label">Most Common Day</span><strong class="duration-value">{{ $bestDay['label'] ?? '—' }}</strong></button>
         <button type="button" class="stat" data-detail-dialog="mode-dialog" aria-haspopup="dialog" aria-controls="mode-dialog"><span class="stat-label">Score Gap</span><strong>{{ $gap === null ? '—' : ($gap > 0 ? '+' : '').number_format($gap, 2) }}</strong></button>
@@ -68,6 +70,27 @@
             @endforeach
             </tbody>
         </table></div>
+    </dialog>
+
+    <dialog id="top-player-dialog" class="detail-dialog top-player-dialog" aria-labelledby="top-player-title">
+        <button type="button" class="stat-graph-modal-close" data-close-detail-dialog aria-label="Close">×</button>
+        <h2 id="top-player-title">Top players</h2>
+        <p class="muted">Days played and daily average scores from {{ $insights['from'] }} to {{ $insights['to'] }}. Players are identified by the last 5 characters of their device ID.</p>
+        <p class="muted">✨ First 10 of the day · 🏃🏻 Speedy (under 60 s) · ☑️ Score copied</p>
+        @if ($topPlayers)
+            <div class="top-player-layout" id="top-player" data-dates="{{ json_encode($insights['topPlayers']['dates'], JSON_THROW_ON_ERROR) }}" data-players="{{ json_encode($topPlayers, JSON_THROW_ON_ERROR) }}">
+                <ol class="top-player-list">
+                    @foreach ($topPlayers as $index => $player)
+                        <li><button type="button" data-player-index="{{ $index }}" aria-pressed="{{ $index === 0 ? 'true' : 'false' }}"><code>{{ $player['label'] }}</code><span class="muted">{{ $player['daysPlayed'] }} days · {{ $player['games'] }} games</span></button></li>
+                    @endforeach
+                </ol>
+                <div class="top-player-chart">
+                    <canvas id="top-player-canvas" role="img" aria-label="Selected player's daily scores"></canvas>
+                </div>
+            </div>
+        @else
+            <p>No completed games in this range.</p>
+        @endif
     </dialog>
 
     <dialog id="playtime-dialog" class="detail-dialog" aria-labelledby="playtime-title">

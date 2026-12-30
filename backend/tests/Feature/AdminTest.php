@@ -192,6 +192,12 @@ class AdminTest extends TestCase
         $this->assertStringContainsString('<div class="stat-label">Average score</div> <strong>9.63</strong>', $html);
         $this->assertStringContainsString('<div class="stat-label">Scores Shared</div> <strong>3</strong>', $html);
 
+        preg_match_all('/data-detail-dialog="([^"]+)"/', $html, $triggers);
+        $this->assertNotEmpty($triggers[1]);
+        foreach ($triggers[1] as $dialog) {
+            $this->assertStringContainsString('<dialog id="'.$dialog.'"', $html);
+        }
+
         $this->withSession($session)->get('/admin?date=2026-03-18')->assertOk()
             ->assertViewHas('firstTenCopied', false)->assertViewHas('scoresShared', 1)
             ->assertViewHas('totalScoresShared', 3)
